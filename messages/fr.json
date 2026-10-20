@@ -771,12 +771,26 @@
     "profileTitle": "Profil",
     "nameLabel": "Nom complet",
     "emailLabel": "Adresse courriel",
-    "emailHint": "L'adresse courriel ne peut pas être modifiée.",
     "saveProfile": "Enregistrer",
     "passwordTitle": "Changer le mot de passe",
     "currentPasswordLabel": "Mot de passe actuel",
     "newPasswordLabel": "Nouveau mot de passe",
-    "savePassword": "Mettre à jour"
+    "savePassword": "Mettre à jour",
+    "emailTitle": "Adresse courriel",
+    "emailVerified": "Vérifiée",
+    "emailNotVerified": "Pas encore vérifiée",
+    "emailChange": "Modifier le courriel",
+    "newEmailLabel": "Nouvelle adresse courriel",
+    "emailHowApproval": "Pour votre sécurité, nous enverrons d'abord un lien d'approbation à votre courriel actuel, puis un lien de confirmation à la nouvelle adresse. Votre courriel ne change qu'une fois la nouvelle adresse confirmée.",
+    "emailHowConfirm": "Nous enverrons un lien de confirmation à la nouvelle adresse. Votre courriel ne change qu'une fois celle-ci confirmée.",
+    "emailSend": "Envoyer la confirmation",
+    "emailCancel": "Annuler",
+    "emailSentApproval": "Consultez <strong>{current}</strong> et approuvez la modification. Nous enverrons ensuite un lien de confirmation à <strong>{next}</strong>. Votre courriel reste le même jusqu'à ce que la nouvelle adresse soit confirmée.",
+    "emailSentConfirm": "Nous avons envoyé un lien de confirmation à <strong>{next}</strong>. Votre courriel changera dès que vous cliquerez dessus.",
+    "emailSame": "C'est déjà votre adresse courriel.",
+    "emailTaken": "Un compte existe déjà avec ce courriel.",
+    "emailTooMany": "Trop de tentatives. Veuillez patienter une minute et réessayer.",
+    "emailChangeError": "Une erreur est survenue. Veuillez réessayer dans une minute."
   },
   "HomeFeed": {
     "navHome": "Accueil",
@@ -1590,6 +1604,13 @@
     "passwordTooShort": "Votre mot de passe doit contenir au moins 8 caractères.",
     "passwordsDontMatch": "Les mots de passe ne correspondent pas.",
     "savePassword": "Enregistrer le nouveau mot de passe",
-    "passwordUpdated": "Votre mot de passe a été mis à jour. Pour votre sécurité, vous avez été déconnecté de vos autres appareils."
+    "passwordUpdated": "Votre mot de passe a été mis à jour. Pour votre sécurité, vous avez été déconnecté de vos autres appareils.",
+    "emailChangeLinkProblem": "Les liens de modification de courriel expirent après 1 heure et ne fonctionnent qu'une seule fois. Vous pouvez recommencer depuis les paramètres du compte.",
+    "backToSettings": "Aller aux paramètres du compte",
+    "emailChangedTitle": "Courriel mis à jour",
+    "emailChangedBody": "Votre compte utilise maintenant {email}.",
+    "emailChangeApprovedTitle": "Modification approuvée",
+    "emailChangeApprovedBody": "Nous avons envoyé un lien de confirmation à {email}. Cliquez dessus pour terminer — votre courriel ne change qu'une fois la nouvelle adresse confirmée.",
+    "emailChangeApprovedBodyGeneric": "Nous avons envoyé un lien de confirmation à votre nouvelle adresse. Cliquez dessus pour terminer — votre courriel ne change qu'une fois celle-ci confirmée."
   }
 }

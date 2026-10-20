@@ -9,14 +9,21 @@
 // them in, and lands on /auth/verify-email. Signing in unverified is
 // refused and the form re-sends the link. Google accounts arrive already
 // verified. Signing up with an email that already has an account is
-// refused (hooks.before).
+// refused (hooks.before), and so is changing to one.
 // See src/lib/account-security.ts for the email throttling and why a
 // never-verified password is dropped when Google is linked.
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { Pool } from "@neondatabase/serverless";
-import { sendWelcomeEmail, sendVerifyEmail, sendResetPasswordEmail } from "@/lib/emails";
-import { claimSecurityEmail, markEmailVerified, stripUnprovenPassword } from "@/lib/account-security";
+import {
+  sendWelcomeEmail,
+  sendVerifyEmail,
+  sendResetPasswordEmail,
+  sendEmailChangeApprovalEmail,
+  sendVerifyNewEmail,
+  sendEmailChangedNoticeEmail,
+} from "@/lib/emails";
+import { claimSecurityEmail, emailTokenPayload, markEmailVerified, stripUnprovenPassword } from "@/lib/account-security";
 
 const appURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 const isDev = process.env.NODE_ENV !== "production";
@@ -62,8 +69,9 @@ export const auth = betterAuth({
     // answer a duplicate sign-up with a fake success; we tell them instead,
     // and the form points them to sign-in / "Forgot password?".
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== "/sign-up/email") return;
-      const email = typeof ctx.body?.email === "string" ? ctx.body.email.trim().toLowerCase() : "";
+      if (ctx.path !== "/sign-up/email" && ctx.path !== "/change-email") return;
+      const field = ctx.path === "/change-email" ? ctx.body?.newEmail : ctx.body?.email;
+      const email = typeof field === "string" ? field.trim().toLowerCase() : "";
       if (email && (await ctx.context.internalAdapter.findUserByEmail(email))) {
         throw new APIError("UNPROCESSABLE_ENTITY", {
           code: "USER_ALREADY_EXISTS",
@@ -79,15 +87,46 @@ export const auth = betterAuth({
     sendOnSignIn: false,
     autoSignInAfterVerification: true,
     expiresIn: 60 * 60,
-    sendVerificationEmail: async ({ user, url }) => {
-      if (!(await claimSecurityEmail(user.id, "verify"))) return;
+    // Also used for the new address during an email change (user.email is
+    // then the new address and the token carries `updateTo`).
+    sendVerificationEmail: async ({ user, url, token }) => {
+      const isEmailChange = Boolean(emailTokenPayload(token).updateTo);
+      const allowed = isEmailChange
+        ? await claimSecurityEmail(user.id, "change-confirm", user.email)
+        : await claimSecurityEmail(user.id, "verify");
+      if (!allowed) return;
       if (isDev) console.log(`[auth] verification link for ${user.email}: ${url}`);
-      await sendVerifyEmail(user.email, { userName: user.name || "there", url }).catch((err) =>
+      const send = isEmailChange ? sendVerifyNewEmail : sendVerifyEmail;
+      await send(user.email, { userName: user.name || "there", url }).catch((err) =>
         logSecurityEmailError("verification", err)
       );
     },
-    afterEmailVerification: async (user) => {
+    afterEmailVerification: async (user, request) => {
+      const payload = emailTokenPayload(request ? new URL(request.url).searchParams.get("token") : null);
+      if (payload.updateTo && payload.email) {
+        // Email change finished: tell the old address.
+        sendEmailChangedNoticeEmail(payload.email, { userName: user.name || "there", newEmail: user.email }).catch(
+          (err) => logSecurityEmailError("email-changed", err)
+        );
+        return;
+      }
       sendWelcomeEmail(user.email, { userName: user.name ?? "Athlete" }).catch(() => {});
+    },
+  },
+  // Changing your email (Account Settings): if the current email is
+  // verified, the current address must approve first; the new address then
+  // gets a confirmation link, and the account switches only once that's
+  // clicked. Until then the old email stays in place.
+  user: {
+    changeEmail: {
+      enabled: true,
+      sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+        if (!(await claimSecurityEmail(user.id, "change", newEmail))) return;
+        if (isDev) console.log(`[auth] change-email approval link for ${user.email}: ${url}`);
+        await sendEmailChangeApprovalEmail(user.email, { userName: user.name || "there", newEmail, url }).catch(
+          (err) => logSecurityEmailError("change-email approval", err)
+        );
+      },
     },
   },
   socialProviders: {

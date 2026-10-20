@@ -58,6 +58,42 @@ export async function sendResetPasswordEmail(to: string, data: { userName: strin
   await sendSecurityEmail(to, "Reset your Playver password", html);
 }
 
+// ── Email change (Account Settings) ──────────────────────────────────────────
+// 1. approval link to the current address, 2. confirmation link to the new
+// one, 3. notice to the old address once the switch is done.
+
+export async function sendEmailChangeApprovalEmail(to: string, data: { userName: string; newEmail: string; url: string }) {
+  const html = layout(`
+    <p style="margin:0 0 6px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#e21d12;">Email change request</p>
+    <h1 style="margin:0 0 24px;font-size:26px;font-weight:900;color:#18181b;line-height:1.2;">Approve your new email address</h1>
+    <p style="margin:0;font-size:15px;color:#52525b;line-height:1.6;">Hi ${escapeHtml(data.userName)}, someone signed in to your Playver account asked to change its email to <strong>${escapeHtml(data.newEmail)}</strong>. If that was you, approve it below — we'll then send a confirmation link to the new address. The link works once and expires in 1 hour.</p>
+    <center>${ctaButton(escapeHtml(data.url), "Approve the change →")}</center>
+    <p style="margin:28px 0 0;font-size:13px;color:#a1a1aa;line-height:1.6;">If you didn't ask for this, don't click the button — your email stays the same. We recommend changing your password.</p>
+  `);
+  await sendSecurityEmail(to, "Approve your new Playver email address", html);
+}
+
+export async function sendVerifyNewEmail(to: string, data: { userName: string; url: string }) {
+  const html = layout(`
+    <p style="margin:0 0 6px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#e21d12;">Confirm your new email</p>
+    <h1 style="margin:0 0 24px;font-size:26px;font-weight:900;color:#18181b;line-height:1.2;">Hi ${escapeHtml(data.userName)}, one last step.</h1>
+    <p style="margin:0;font-size:15px;color:#52525b;line-height:1.6;">Confirm that this is your email address to start using it for your Playver account. Until you do, your account keeps its previous email. The link works once and expires in 1 hour.</p>
+    <center>${ctaButton(escapeHtml(data.url), "Confirm my new email →")}</center>
+    ${ignoreNote("ask to change your Playver email")}
+  `);
+  await sendSecurityEmail(to, "Confirm your new email for Playver", html);
+}
+
+export async function sendEmailChangedNoticeEmail(to: string, data: { userName: string; newEmail: string }) {
+  const html = layout(`
+    <p style="margin:0 0 6px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#e21d12;">Account update</p>
+    <h1 style="margin:0 0 24px;font-size:26px;font-weight:900;color:#18181b;line-height:1.2;">Your email address was changed</h1>
+    <p style="margin:0;font-size:15px;color:#52525b;line-height:1.6;">Hi ${escapeHtml(data.userName)}, your Playver account now uses <strong>${escapeHtml(data.newEmail)}</strong>. This address will no longer receive emails about your account.</p>
+    <p style="margin:16px 0 0;font-size:13px;color:#a1a1aa;line-height:1.6;">If you didn't make this change, reset your password from the sign-in page right away and contact the Playver team.</p>
+  `);
+  await sendSecurityEmail(to, "Your Playver email address was changed", html);
+}
+
 // ── Role changed (by admin) ───────────────────────────────────────────────────
 
 function formatRole(role: string) {

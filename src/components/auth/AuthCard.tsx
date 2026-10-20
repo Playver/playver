@@ -10,7 +10,7 @@ export default function AuthCard({
 }: {
   title: string;
   subtitle?: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   return (
     <>

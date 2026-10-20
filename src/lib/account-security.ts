@@ -15,7 +15,7 @@
 // Self-creating table ("auth_email_send"), same pattern as organization_media.
 import { pool } from "@/lib/db";
 
-export type SecurityEmailKind = "verify" | "reset";
+export type SecurityEmailKind = "verify" | "reset" | "change" | "change-confirm";
 
 let ensurePromise: Promise<void> | null = null;
 function ensureTable() {
@@ -41,8 +41,14 @@ function ensureTable() {
   return ensurePromise;
 }
 
-/** True when an email of this kind may go out now (and records it). */
-export async function claimSecurityEmail(userId: string, kind: SecurityEmailKind): Promise<boolean> {
+/**
+ * True when an email of this kind may go out now (and records it). With a
+ * `target` (the address an email-change link goes to), the once-a-minute
+ * limit is per address — so fixing a typo in the new address isn't blocked
+ * — while the daily cap of 5 still counts every address together.
+ */
+export async function claimSecurityEmail(userId: string, kind: SecurityEmailKind, target?: string): Promise<boolean> {
+  const stored = target ? `${kind}:${target.toLowerCase()}` : kind;
   try {
     await ensureTable();
     const res = await pool.query(
@@ -51,9 +57,12 @@ export async function claimSecurityEmail(userId: string, kind: SecurityEmailKind
        WHERE NOT EXISTS (
          SELECT 1 FROM "auth_email_send" WHERE "userId" = $2 AND kind = $3 AND "sentAt" > NOW() - INTERVAL '60 seconds'
        )
-       AND (SELECT COUNT(*) FROM "auth_email_send" WHERE "userId" = $2 AND kind = $3 AND "sentAt" > NOW() - INTERVAL '24 hours') < 5
+       AND (
+         SELECT COUNT(*) FROM "auth_email_send"
+         WHERE "userId" = $2 AND (kind = $4 OR kind LIKE $4 || ':%') AND "sentAt" > NOW() - INTERVAL '24 hours'
+       ) < 5
        RETURNING id`,
-      [crypto.randomUUID(), userId, kind]
+      [crypto.randomUUID(), userId, stored, kind]
     );
     if (Math.random() < 0.02) {
       pool.query(`DELETE FROM "auth_email_send" WHERE "sentAt" < NOW() - INTERVAL '2 days'`).catch(() => {});
@@ -81,4 +90,17 @@ export async function stripUnprovenPassword(userId: string): Promise<void> {
 /** The reset link was emailed to the address, so using it proves ownership. */
 export async function markEmailVerified(userId: string): Promise<void> {
   await pool.query(`UPDATE "user" SET "emailVerified" = true, "updatedAt" = NOW() WHERE id = $1 AND "emailVerified" = false`, [userId]);
+}
+
+/**
+ * Reads the payload of a Better Auth email-verification token (already
+ * signature-checked by Better Auth before any hook sees it). `updateTo` is
+ * set when the link is part of an email change rather than a sign-up.
+ */
+export function emailTokenPayload(token: string | null | undefined): { email?: string; updateTo?: string; requestType?: string } {
+  try {
+    return JSON.parse(Buffer.from((token ?? "").split(".")[1] ?? "", "base64url").toString("utf8"));
+  } catch {
+    return {};
+  }
 }

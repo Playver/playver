@@ -1,11 +1,13 @@
-// /dashboard/settings: profile-name and change-password forms. Note these
-// forms are not wired to any server action yet (no onSubmit/action, no
+// /dashboard/settings: change-email card (working — see ChangeEmailForm),
+// plus profile-name and change-password forms. Note those two forms are
+// not wired to any server action yet (no onSubmit/action, no
 // updateUserProfile call) — they render pre-filled but "Save" currently
 // does nothing. Real profile editing lives on the merged /athletes/[userId]
 // page (/dashboard/profile just redirects there).
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { getTranslations } from "next-intl/server";
+import ChangeEmailForm from "@/components/dashboard/ChangeEmailForm";
 
 export default async function DashboardSettingsPage() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -25,6 +27,9 @@ export default async function DashboardSettingsPage() {
       </h1>
       <p className="text-zinc-500 text-sm mb-10">{t("subtitle")}</p>
 
+      {/* Email address (works; see ChangeEmailForm) */}
+      <ChangeEmailForm currentEmail={user.email} verified={user.emailVerified} />
+
       {/* Profile settings */}
       <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-8 max-w-lg mb-6">
         <h2 className="text-base font-bold text-zinc-900 mb-6">{t("profileTitle")}</h2>
@@ -36,16 +41,6 @@ export default async function DashboardSettingsPage() {
               defaultValue={user.name ?? ""}
               className="w-full px-4 py-3 text-sm bg-zinc-50 border border-zinc-200 rounded-lg outline-none focus:ring-2 focus:ring-red-200"
             />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-semibold text-zinc-700">{t("emailLabel")}</label>
-            <input
-              type="email"
-              defaultValue={user.email ?? ""}
-              disabled
-              className="w-full px-4 py-3 text-sm bg-zinc-100 border border-zinc-200 rounded-lg text-zinc-400 cursor-not-allowed"
-            />
-            <p className="text-xs text-zinc-400">{t("emailHint")}</p>
           </div>
           <button
             type="submit"

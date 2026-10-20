@@ -771,12 +771,26 @@
     "profileTitle": "Profile",
     "nameLabel": "Full Name",
     "emailLabel": "Email Address",
-    "emailHint": "Email cannot be changed.",
     "saveProfile": "Save Changes",
     "passwordTitle": "Change Password",
     "currentPasswordLabel": "Current Password",
     "newPasswordLabel": "New Password",
-    "savePassword": "Update Password"
+    "savePassword": "Update Password",
+    "emailTitle": "Email Address",
+    "emailVerified": "Verified",
+    "emailNotVerified": "Not verified yet",
+    "emailChange": "Change email",
+    "newEmailLabel": "New email address",
+    "emailHowApproval": "For your security, we'll first send an approval link to your current email. Then we'll send a confirmation link to the new one. Your email changes only once the new address is confirmed.",
+    "emailHowConfirm": "We'll send a confirmation link to the new address. Your email changes only once it's confirmed.",
+    "emailSend": "Send confirmation",
+    "emailCancel": "Cancel",
+    "emailSentApproval": "Check <strong>{current}</strong> and approve the change. We'll then send a confirmation link to <strong>{next}</strong>. Your email stays the same until the new address is confirmed.",
+    "emailSentConfirm": "We sent a confirmation link to <strong>{next}</strong>. Your email changes once you click it.",
+    "emailSame": "That's already your email address.",
+    "emailTaken": "An account with this email already exists.",
+    "emailTooMany": "Too many attempts. Please wait a minute and try again.",
+    "emailChangeError": "Something went wrong. Please try again in a minute."
   },
   "HomeFeed": {
     "navHome": "Home",
@@ -1590,6 +1604,13 @@
     "passwordTooShort": "Your password must be at least 8 characters.",
     "passwordsDontMatch": "Passwords do not match.",
     "savePassword": "Save new password",
-    "passwordUpdated": "Your password has been updated. For your security, you've been signed out on your other devices."
+    "passwordUpdated": "Your password has been updated. For your security, you've been signed out on your other devices.",
+    "emailChangeLinkProblem": "Email-change links expire after 1 hour and work only once. You can start again from Account Settings.",
+    "backToSettings": "Go to Account Settings",
+    "emailChangedTitle": "Email updated",
+    "emailChangedBody": "Your account now uses {email}.",
+    "emailChangeApprovedTitle": "Change approved",
+    "emailChangeApprovedBody": "We sent a confirmation link to {email}. Click it to finish — your email changes only once the new address is confirmed.",
+    "emailChangeApprovedBodyGeneric": "We sent a confirmation link to your new address. Click it to finish — your email changes only once it's confirmed."
   }
 }
