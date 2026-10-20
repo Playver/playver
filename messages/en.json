@@ -790,7 +790,9 @@
     "emailSame": "That's already your email address.",
     "emailTaken": "An account with this email already exists.",
     "emailTooMany": "Too many attempts. Please wait a minute and try again.",
-    "emailChangeError": "Something went wrong. Please try again in a minute."
+    "emailChangeError": "Something went wrong. Please try again in a minute.",
+    "emailConnectedGoogle": "Connected with Google",
+    "emailGoogleNote": "Your email comes from your Google account, so it can't be changed here. Keep signing in with \"Continue with Google\"."
   },
   "HomeFeed": {
     "navHome": "Home",

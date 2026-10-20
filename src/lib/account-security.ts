@@ -104,3 +104,12 @@ export function emailTokenPayload(token: string | null | undefined): { email?: s
     return {};
   }
 }
+
+/** Whether the account signs in with Google (or any other social login). */
+export async function hasSocialLogin(userId: string): Promise<boolean> {
+  const res = await pool.query(
+    `SELECT 1 FROM "account" WHERE "userId" = $1 AND "providerId" <> 'credential' LIMIT 1`,
+    [userId]
+  );
+  return (res.rowCount ?? 0) > 0;
+}

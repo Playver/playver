@@ -13,7 +13,7 @@
 // See src/lib/account-security.ts for the email throttling and why a
 // never-verified password is dropped when Google is linked.
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { Pool } from "@neondatabase/serverless";
 import {
   sendWelcomeEmail,
@@ -70,6 +70,18 @@ export const auth = betterAuth({
     // and the form points them to sign-in / "Forgot password?".
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/sign-up/email" && ctx.path !== "/change-email") return;
+      if (ctx.path === "/change-email") {
+        // Google accounts keep Google's (already verified) email; changing
+        // it here would split their sign-in from their Playver email.
+        const session = await getSessionFromCtx(ctx);
+        const accounts = session ? await ctx.context.internalAdapter.findAccounts(session.user.id) : [];
+        if (accounts.some((a) => a.providerId !== "credential")) {
+          throw new APIError("FORBIDDEN", {
+            code: "EMAIL_MANAGED_BY_GOOGLE",
+            message: "This account signs in with Google, so its email can't be changed here.",
+          });
+        }
+      }
       const field = ctx.path === "/change-email" ? ctx.body?.newEmail : ctx.body?.email;
       const email = typeof field === "string" ? field.trim().toLowerCase() : "";
       if (email && (await ctx.context.internalAdapter.findUserByEmail(email))) {

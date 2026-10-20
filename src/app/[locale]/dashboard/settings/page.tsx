@@ -8,11 +8,13 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { getTranslations } from "next-intl/server";
 import ChangeEmailForm from "@/components/dashboard/ChangeEmailForm";
+import { hasSocialLogin } from "@/lib/account-security";
 
 export default async function DashboardSettingsPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   const t = await getTranslations("DashboardSettings");
   const user = session!.user;
+  const usesGoogle = await hasSocialLogin(user.id);
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-10">
@@ -28,7 +30,7 @@ export default async function DashboardSettingsPage() {
       <p className="text-zinc-500 text-sm mb-10">{t("subtitle")}</p>
 
       {/* Email address (works; see ChangeEmailForm) */}
-      <ChangeEmailForm currentEmail={user.email} verified={user.emailVerified} />
+      <ChangeEmailForm currentEmail={user.email} verified={user.emailVerified} usesGoogle={usesGoogle} />
 
       {/* Profile settings */}
       <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-8 max-w-lg mb-6">

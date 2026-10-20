@@ -790,7 +790,9 @@
     "emailSame": "C'est déjà votre adresse courriel.",
     "emailTaken": "Un compte existe déjà avec ce courriel.",
     "emailTooMany": "Trop de tentatives. Veuillez patienter une minute et réessayer.",
-    "emailChangeError": "Une erreur est survenue. Veuillez réessayer dans une minute."
+    "emailChangeError": "Une erreur est survenue. Veuillez réessayer dans une minute.",
+    "emailConnectedGoogle": "Connecté avec Google",
+    "emailGoogleNote": "Votre courriel provient de votre compte Google, il ne peut donc pas être modifié ici. Continuez à vous connecter avec « Continuer avec Google »."
   },
   "HomeFeed": {
     "navHome": "Accueil",
