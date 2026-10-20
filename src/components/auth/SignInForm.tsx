@@ -3,12 +3,14 @@
 // Email/password + Google OAuth sign-in. `callbackUrl` (from the
 // `?callbackUrl=` query param) lets a page that redirected here for auth
 // send the user back where they came from; defaults to /.
-// An unverified email gets 403 EMAIL_NOT_VERIFIED and Better Auth emails a
-// fresh link (auth.ts sendOnSignIn), so we show the "check your inbox" panel.
+// An unverified email gets 403 EMAIL_NOT_VERIFIED; we then ask for a fresh
+// link ourselves and show the "check your inbox" panel. (No callbackURL on
+// signIn.email: Better Auth's client would redirect there on every
+// successful sign-in.)
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/routing";
-import { signIn } from "@/lib/auth-client";
+import { authClient, signIn } from "@/lib/auth-client";
 import { safeNextPath } from "@/lib/safe-next-path";
 import CheckEmailNotice from "./CheckEmailNotice";
 import { useLocalePath, verifyCallbackPath } from "./auth-paths";
@@ -40,12 +42,13 @@ export default function SignInForm({ callbackUrl }: { callbackUrl?: string }) {
     setError("");
     setLoading(true);
     const trimmedEmail = email.trim();
-    const result = await signIn.email({
-      email: trimmedEmail,
-      password,
-      rememberMe,
-      callbackURL: verifyCallbackPath(localePath, destination),
-    });
+    const result = await signIn.email({ email: trimmedEmail, password, rememberMe });
+    if (result.error?.code === "EMAIL_NOT_VERIFIED") {
+      await authClient.sendVerificationEmail({
+        email: trimmedEmail,
+        callbackURL: verifyCallbackPath(localePath, destination),
+      });
+    }
     setLoading(false);
     if (result.error) {
       if (result.error.code === "EMAIL_NOT_VERIFIED") {

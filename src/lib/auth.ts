@@ -6,9 +6,10 @@
 // Email/password accounts must verify their email before they can sign in:
 // sign-up creates the account and emails a link, but no session; the link
 // (/api/auth/verify-email, valid 1 hour) marks the email verified, signs
-// them in, and lands on /auth/verify-email. Signing in unverified re-sends
-// the link instead. Google accounts arrive already verified. Signing up
-// with an email that already has an account is refused (hooks.before).
+// them in, and lands on /auth/verify-email. Signing in unverified is
+// refused and the form re-sends the link. Google accounts arrive already
+// verified. Signing up with an email that already has an account is
+// refused (hooks.before).
 // See src/lib/account-security.ts for the email throttling and why a
 // never-verified password is dropped when Google is linked.
 import { betterAuth } from "better-auth";
@@ -73,7 +74,9 @@ export const auth = betterAuth({
   },
   emailVerification: {
     sendOnSignUp: true,
-    sendOnSignIn: true,
+    // Off: the sign-in form requests the link itself (SignInForm.tsx) so it
+    // can carry the right return page.
+    sendOnSignIn: false,
     autoSignInAfterVerification: true,
     expiresIn: 60 * 60,
     sendVerificationEmail: async ({ user, url }) => {
