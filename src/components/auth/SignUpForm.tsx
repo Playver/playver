@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Link, useRouter } from "@/i18n/routing";
+import { Link } from "@/i18n/routing";
 import { signIn, signUp } from "@/lib/auth-client";
+import { safeNextPath } from "@/lib/safe-next-path";
+import CheckEmailNotice from "./CheckEmailNotice";
+import { useLocalePath, verifyCallbackPath } from "./auth-paths";
 
 function EyeIcon({ show }: { show: boolean }) {
   return show ? (
@@ -20,12 +23,15 @@ function EyeIcon({ show }: { show: boolean }) {
   );
 }
 
-// Email/password + Google OAuth sign-up. sendWelcomeEmail() fires
-// server-side from auth.ts's databaseHooks.user.create, not from here.
+// Email/password + Google OAuth sign-up. Email sign-ups don't get a session
+// until they click the link we email them (auth.ts), so success shows the
+// "check your inbox" panel instead of navigating. The same panel shows even
+// if the email is already registered — the server emails that person
+// instead, so this form can't be used to find out who has an account.
 export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
   const t = useTranslations("SignUp");
-  const router = useRouter();
-  const destination = callbackUrl ?? "/dashboard";
+  const localePath = useLocalePath();
+  const destination = safeNextPath(callbackUrl);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -38,6 +44,7 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   async function handleGoogleSignIn() {
     setGoogleLoading(true);
@@ -54,13 +61,31 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
     setPasswordMismatch(false);
     setError("");
     setLoading(true);
-    const result = await signUp.email({ name, email, password });
+    const trimmedEmail = email.trim();
+    const result = await signUp.email({
+      name: name.trim(),
+      email: trimmedEmail,
+      password,
+      callbackURL: verifyCallbackPath(localePath, destination),
+    });
     setLoading(false);
     if (result.error) {
-      setError(result.error.message ?? "Sign up failed.");
+      setError(
+        result.error.code === "PASSWORD_TOO_SHORT"
+          ? t("passwordTooShort")
+          : result.error.status === 429
+            ? t("tooManyAttempts")
+            : result.error.message ?? "Sign up failed."
+      );
     } else {
-      router.push(destination);
+      setPassword("");
+      setConfirmPassword("");
+      setSentTo(trimmedEmail);
     }
+  }
+
+  if (sentTo) {
+    return <CheckEmailNotice email={sentTo} next={destination} onStartOver={() => setSentTo(null)} />;
   }
 
   return (
@@ -102,6 +127,8 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
               onChange={(e) => { setPassword(e.target.value); setPasswordMismatch(false); }}
               placeholder={t("passwordPlaceholder")}
               required
+              minLength={8}
+              autoComplete="new-password"
               className="w-full px-4 py-3 pr-11 text-sm bg-zinc-50 border border-zinc-200 rounded-lg outline-none focus:ring-2 focus:ring-red-200 placeholder:text-zinc-400 text-zinc-800 transition"
             />
             <button type="button" onClick={() => setShowPassword((v) => !v)} tabIndex={-1}
@@ -109,6 +136,7 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
               <EyeIcon show={showPassword} />
             </button>
           </div>
+          <p className="text-xs text-zinc-500">{t("passwordHint")}</p>
         </div>
 
         {/* Confirm Password */}

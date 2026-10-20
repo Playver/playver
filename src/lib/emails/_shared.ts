@@ -28,6 +28,26 @@ export const resend = guarded
     // deployment without RESEND_API_KEY set (see the analogous fix in
     // src/lib/stripe.ts for the same reasoning).
     new Resend(process.env.RESEND_API_KEY || "re_not_configured");
+
+// Account-security emails (verify your email, reset your password) go only
+// to the address the person just typed, at their own request, so they skip
+// the EMAIL_MODE=log guard above — staging sign-ups have to be verifiable
+// too. Reserved test domains (seed/E2E users) and a missing API key still
+// just log, so nothing is ever sent to a made-up address.
+const TEST_DOMAIN = /@[^@]*\.(test|internal|invalid|example|localhost)$/i;
+const realResend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+export function securityResend(to: string): Resend {
+  if (realResend && !TEST_DOMAIN.test(to)) return realResend;
+  return {
+    emails: {
+      send: async (payload: unknown) => {
+        console.log("[security email, not sent] would send:", payload);
+        return { data: { id: "security-noop" }, error: null };
+      },
+    },
+  } as unknown as Resend;
+}
+
 export const FROM = "Playver <noreply@playver.ca>";
 export const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "https://playver.ca";
 

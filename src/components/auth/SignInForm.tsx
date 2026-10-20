@@ -2,16 +2,23 @@
 
 // Email/password + Google OAuth sign-in. `callbackUrl` (from the
 // `?callbackUrl=` query param) lets a page that redirected here for auth
-// send the user back where they came from; defaults to /dashboard.
+// send the user back where they came from; defaults to /.
+// An unverified email gets 403 EMAIL_NOT_VERIFIED and Better Auth emails a
+// fresh link (auth.ts sendOnSignIn), so we show the "check your inbox" panel.
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/routing";
 import { signIn } from "@/lib/auth-client";
+import { safeNextPath } from "@/lib/safe-next-path";
+import CheckEmailNotice from "./CheckEmailNotice";
+import { useLocalePath, verifyCallbackPath } from "./auth-paths";
 
 export default function SignInForm({ callbackUrl }: { callbackUrl?: string }) {
   const t = useTranslations("SignIn");
+  const tEmail = useTranslations("AuthEmail");
   const router = useRouter();
-  const destination = callbackUrl ?? "/";
+  const localePath = useLocalePath();
+  const destination = safeNextPath(callbackUrl, "/");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,6 +27,7 @@ export default function SignInForm({ callbackUrl }: { callbackUrl?: string }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
 
   async function handleGoogleSignIn() {
     setGoogleLoading(true);
@@ -31,13 +39,35 @@ export default function SignInForm({ callbackUrl }: { callbackUrl?: string }) {
     e.preventDefault();
     setError("");
     setLoading(true);
-    const result = await signIn.email({ email, password, rememberMe });
+    const trimmedEmail = email.trim();
+    const result = await signIn.email({
+      email: trimmedEmail,
+      password,
+      rememberMe,
+      callbackURL: verifyCallbackPath(localePath, destination),
+    });
     setLoading(false);
     if (result.error) {
-      setError(result.error.message ?? "Sign in failed.");
+      if (result.error.code === "EMAIL_NOT_VERIFIED") {
+        setPassword("");
+        setUnverifiedEmail(trimmedEmail);
+      } else if (result.error.status === 429) {
+        setError(tEmail("tooManyAttempts"));
+      } else {
+        setError(result.error.message ?? "Sign in failed.");
+      }
     } else {
       router.push(destination);
     }
+  }
+
+  if (unverifiedEmail) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-zinc-600 text-center">{tEmail("notVerifiedYet")}</p>
+        <CheckEmailNotice email={unverifiedEmail} next={destination} onStartOver={() => setUnverifiedEmail(null)} />
+      </div>
+    );
   }
 
   return (
@@ -66,6 +96,7 @@ export default function SignInForm({ callbackUrl }: { callbackUrl?: string }) {
               onChange={(e) => setPassword(e.target.value)}
               placeholder={t("passwordPlaceholder")}
               required
+              autoComplete="current-password"
               className="w-full px-4 py-3 pr-11 text-sm bg-zinc-50 border border-zinc-200 rounded-lg outline-none focus:ring-2 focus:ring-red-200 placeholder:text-zinc-400 text-zinc-800 transition"
             />
             <button

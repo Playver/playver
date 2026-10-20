@@ -51,6 +51,10 @@ if (!userId) {
   console.error("Could not find the just-created user row — sign-up may not have persisted.");
   process.exit(1);
 }
+// Sign-ups must verify their email before they can sign in (src/lib/auth.ts);
+// the test address can't receive mail, so mark it verified directly.
+await pool.query(`UPDATE "user" SET "emailVerified" = true WHERE id = $1`, [userId]);
+console.log("✓ test user email marked verified");
 
 const orgId = crypto.randomUUID();
 await pool.query(

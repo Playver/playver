@@ -19,7 +19,7 @@ Events/tournaments used to be creatable by any logged-in athlete directly. That 
 |---|---|---|
 | Framework | Next.js 16 (App Router), React 19, TypeScript | **Next 16 has real breaking changes from what you may know** — e.g. middleware is `src/proxy.ts`, not `middleware.ts`. See `AGENTS.md`. Check `node_modules/next/dist/docs/` before assuming an API works the way it used to. |
 | Database | Postgres via `@neondatabase/serverless` | **No ORM.** Every query is raw SQL through a pooled `Pool` (see §5). |
-| Auth | `better-auth` | Email/password + Google OAuth. Session-cookie based. |
+| Auth | `better-auth` | Email/password + Google OAuth. Session-cookie based. Email/password accounts must verify their email before signing in; forgot/reset password via emailed one-time links (`src/lib/auth.ts`, `src/lib/account-security.ts`). |
 | Payments | `stripe` (Connect, embedded components) | Players pay Playver; org wallets are credited the net after fees and paid out to the org's connected account and bank. Athlete wallets hold credit only. See §8. |
 | Email | `resend` | Transactional email only (welcome, receipts, cancellations, reminders). |
 | File uploads | `uploadthing` | Event covers, org logos/covers, profile photos, game gallery media. |
