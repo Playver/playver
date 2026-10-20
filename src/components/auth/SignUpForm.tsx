@@ -25,9 +25,8 @@ function EyeIcon({ show }: { show: boolean }) {
 
 // Email/password + Google OAuth sign-up. Email sign-ups don't get a session
 // until they click the link we email them (auth.ts), so success shows the
-// "check your inbox" panel instead of navigating. The same panel shows even
-// if the email is already registered — the server emails that person
-// instead, so this form can't be used to find out who has an account.
+// "check your inbox" panel (without the page heading) instead of
+// navigating. An email that already has an account is refused (auth.ts).
 export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
   const t = useTranslations("SignUp");
   const localePath = useLocalePath();
@@ -42,6 +41,7 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [passwordMismatch, setPasswordMismatch] = useState(false);
   const [error, setError] = useState("");
+  const [emailTaken, setEmailTaken] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -60,6 +60,7 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
     }
     setPasswordMismatch(false);
     setError("");
+    setEmailTaken(false);
     setLoading(true);
     const trimmedEmail = email.trim();
     const result = await signUp.email({
@@ -69,7 +70,9 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
       callbackURL: verifyCallbackPath(localePath, destination),
     });
     setLoading(false);
-    if (result.error) {
+    if (result.error?.code === "USER_ALREADY_EXISTS") {
+      setEmailTaken(true);
+    } else if (result.error) {
       setError(
         result.error.code === "PASSWORD_TOO_SHORT"
           ? t("passwordTooShort")
@@ -90,6 +93,12 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
 
   return (
     <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="text-3xl font-bold text-zinc-900 mb-2" style={{ fontFamily: "var(--font-playfair)" }}>
+          {t("title")}
+        </h1>
+        <p className="text-zinc-500 text-sm mb-3">{t("subtitle")}</p>
+      </div>
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         {/* Full Name */}
         <div className="flex flex-col gap-1.5">
@@ -110,11 +119,28 @@ export default function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
           <input
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => { setEmail(e.target.value); setEmailTaken(false); }}
             placeholder={t("emailPlaceholder")}
             required
+            aria-invalid={emailTaken}
             className="w-full px-4 py-3 text-sm bg-zinc-50 border border-zinc-200 rounded-lg outline-none focus:ring-2 focus:ring-red-200 placeholder:text-zinc-400 text-zinc-800 transition"
           />
+          {emailTaken && (
+            <p className="text-xs text-red-500 font-medium" role="alert">
+              {t("emailTaken")}{" "}
+              <Link
+                href={callbackUrl ? `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/auth/signin"}
+                className="underline"
+              >
+                {t("emailTakenSignIn")}
+              </Link>{" "}
+              {t("emailTakenOr")}{" "}
+              <Link href="/auth/forgot-password" className="underline">
+                {t("emailTakenReset")}
+              </Link>
+              .
+            </p>
+          )}
         </div>
 
         {/* Password */}

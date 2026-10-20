@@ -914,7 +914,11 @@
     "signInLink": "Se connecter",
     "passwordHint": "Au moins 8 caractères.",
     "passwordTooShort": "Votre mot de passe doit contenir au moins 8 caractères.",
-    "tooManyAttempts": "Trop de tentatives. Veuillez patienter une minute et réessayer."
+    "tooManyAttempts": "Trop de tentatives. Veuillez patienter une minute et réessayer.",
+    "emailTaken": "Un compte existe déjà avec ce courriel.",
+    "emailTakenSignIn": "Connectez-vous",
+    "emailTakenOr": "ou",
+    "emailTakenReset": "réinitialisez votre mot de passe"
   },
   "AdminRoles": {
     "eyebrow": "Admin",
@@ -1572,7 +1576,6 @@
     "verifiedTitle": "Courriel confirmé",
     "verifiedBody": "Merci! Votre courriel est confirmé et votre compte est prêt.",
     "verifiedSignInBody": "Votre courriel est confirmé. Connectez-vous pour continuer.",
-    "setPasswordBody": "Votre courriel est confirmé. Pour votre sécurité, choisissez un mot de passe pour votre compte — nous vous enverrons un lien pour le définir.",
     "continue": "Continuer",
     "goToSignIn": "Aller à la connexion",
     "backToSignIn": "Retour à la connexion",

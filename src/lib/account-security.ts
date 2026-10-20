@@ -7,14 +7,15 @@
 //   stop someone flooding a victim's inbox from many IPs.
 // - Unproven passwords: a password set by someone who never proved they own
 //   the email must not survive the real owner taking the account over —
-//   otherwise an attacker could sign up with your address first, wait for
-//   you to verify (or sign in with Google), then log in with their password.
-//   markContested()/stripUnprovenPassword() handle that.
+//   otherwise an attacker could sign up with your address first, then once
+//   you sign in with Google, log in with their password.
+//   stripUnprovenPassword() handles that; a password reset (which proves the
+//   email) replaces it too.
 //
 // Self-creating table ("auth_email_send"), same pattern as organization_media.
 import { pool } from "@/lib/db";
 
-export type SecurityEmailKind = "verify" | "reset" | "existing" | "contested";
+export type SecurityEmailKind = "verify" | "reset";
 
 let ensurePromise: Promise<void> | null = null;
 function ensureTable() {
@@ -41,7 +42,7 @@ function ensureTable() {
 }
 
 /** True when an email of this kind may go out now (and records it). */
-export async function claimSecurityEmail(userId: string, kind: Exclude<SecurityEmailKind, "contested">): Promise<boolean> {
+export async function claimSecurityEmail(userId: string, kind: SecurityEmailKind): Promise<boolean> {
   try {
     await ensureTable();
     const res = await pool.query(
@@ -55,7 +56,7 @@ export async function claimSecurityEmail(userId: string, kind: Exclude<SecurityE
       [crypto.randomUUID(), userId, kind]
     );
     if (Math.random() < 0.02) {
-      pool.query(`DELETE FROM "auth_email_send" WHERE kind <> 'contested' AND "sentAt" < NOW() - INTERVAL '2 days'`).catch(() => {});
+      pool.query(`DELETE FROM "auth_email_send" WHERE "sentAt" < NOW() - INTERVAL '2 days'`).catch(() => {});
     }
     return (res.rowCount ?? 0) > 0;
   } catch (err) {
@@ -63,30 +64,6 @@ export async function claimSecurityEmail(userId: string, kind: Exclude<SecurityE
     console.error("[account-security] throttle check failed, sending anyway:", err);
     return true;
   }
-}
-
-/**
- * Someone tried to sign up with the email of an account that isn't verified
- * yet. Whoever verifies it next must not inherit the first sign-up's password.
- */
-export async function markContested(userId: string): Promise<void> {
-  await ensureTable();
-  await pool.query(
-    `INSERT INTO "auth_email_send" (id, "userId", kind)
-     SELECT $1, $2, 'contested'
-     WHERE NOT EXISTS (SELECT 1 FROM "auth_email_send" WHERE "userId" = $2 AND kind = 'contested')`,
-    [crypto.randomUUID(), userId]
-  );
-}
-
-/** Called just before an email is marked verified by its verification link. */
-export async function stripPasswordIfContested(userId: string): Promise<void> {
-  await ensureTable();
-  const res = await pool.query(
-    `DELETE FROM "auth_email_send" WHERE "userId" = $1 AND kind = 'contested' RETURNING id`,
-    [userId]
-  );
-  if ((res.rowCount ?? 0) > 0) await stripUnprovenPassword(userId);
 }
 
 /**
@@ -104,15 +81,4 @@ export async function stripUnprovenPassword(userId: string): Promise<void> {
 /** The reset link was emailed to the address, so using it proves ownership. */
 export async function markEmailVerified(userId: string): Promise<void> {
   await pool.query(`UPDATE "user" SET "emailVerified" = true, "updatedAt" = NOW() WHERE id = $1 AND "emailVerified" = false`, [userId]);
-  await ensureTable();
-  await pool.query(`DELETE FROM "auth_email_send" WHERE "userId" = $1 AND kind = 'contested'`, [userId]);
-}
-
-/** How many ways the account has to sign in (password, Google, …). */
-export async function countSignInMethods(userId: string): Promise<number> {
-  const res = await pool.query(
-    `SELECT COUNT(*)::int AS n FROM "account" WHERE "userId" = $1 AND ("providerId" <> 'credential' OR password IS NOT NULL)`,
-    [userId]
-  );
-  return res.rows[0]?.n ?? 0;
 }

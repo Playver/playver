@@ -7,7 +7,6 @@ import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/routing";
 import { auth } from "@/lib/auth";
-import { countSignInMethods } from "@/lib/account-security";
 import { safeNextPath } from "@/lib/safe-next-path";
 import AuthCard from "@/components/auth/AuthCard";
 import EmailRequestForm from "@/components/auth/EmailRequestForm";
@@ -48,16 +47,6 @@ export default async function VerifyEmailPage({
         <Link href={`/auth/signin?callbackUrl=${encodeURIComponent(nextPath)}`} className={buttonClass}>
           {t("goToSignIn")}
         </Link>
-      </AuthCard>
-    );
-  }
-
-  // Their password was removed because someone else may have chosen it
-  // (see account-security.ts) — have them pick their own.
-  if ((await countSignInMethods(session.user.id)) === 0) {
-    return (
-      <AuthCard title={t("verifiedTitle")} subtitle={t("setPasswordBody")}>
-        <EmailRequestForm mode="reset" initialEmail={session.user.email} />
       </AuthCard>
     );
   }

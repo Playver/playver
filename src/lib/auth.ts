@@ -7,24 +7,15 @@
 // sign-up creates the account and emails a link, but no session; the link
 // (/api/auth/verify-email, valid 1 hour) marks the email verified, signs
 // them in, and lands on /auth/verify-email. Signing in unverified re-sends
-// the link instead. Google accounts arrive already verified. See
-// src/lib/account-security.ts for the throttling and the protections
-// against someone signing up with another person's email first.
+// the link instead. Google accounts arrive already verified. Signing up
+// with an email that already has an account is refused (hooks.before).
+// See src/lib/account-security.ts for the email throttling and why a
+// never-verified password is dropped when Google is linked.
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { Pool } from "@neondatabase/serverless";
-import {
-  sendWelcomeEmail,
-  sendVerifyEmail,
-  sendResetPasswordEmail,
-  sendExistingAccountEmail,
-} from "@/lib/emails";
-import {
-  claimSecurityEmail,
-  markContested,
-  markEmailVerified,
-  stripPasswordIfContested,
-  stripUnprovenPassword,
-} from "@/lib/account-security";
+import { sendWelcomeEmail, sendVerifyEmail, sendResetPasswordEmail } from "@/lib/emails";
+import { claimSecurityEmail, markEmailVerified, stripUnprovenPassword } from "@/lib/account-security";
 
 const appURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 const isDev = process.env.NODE_ENV !== "production";
@@ -60,26 +51,25 @@ export const auth = betterAuth({
       );
     },
     onPasswordReset: async ({ user }) => {
-      // The reset link went to their inbox, so this also proves the email.
+      // The reset link went to their inbox, so this also proves the email
+      // (and replaces any password someone else chose for it).
       await markEmailVerified(user.id);
     },
-    // Sign-up with an email that already has an account gets the same
-    // response as a new one (no way to probe who's registered).
-    onExistingUserSignUp: async ({ user }) => {
-      if (!user.emailVerified) {
-        // Not verified yet: whoever verifies it next mustn't inherit the
-        // password the first sign-up chose (it may not have been them).
-        await markContested(user.id);
-        await auth.api
-          .sendVerificationEmail({ body: { email: user.email, callbackURL: "/auth/verify-email" } })
-          .catch((err) => logSecurityEmailError("verification", err));
-        return;
+  },
+  hooks: {
+    // An email can only have one account. Better Auth would otherwise
+    // answer a duplicate sign-up with a fake success; we tell them instead,
+    // and the form points them to sign-in / "Forgot password?".
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-up/email") return;
+      const email = typeof ctx.body?.email === "string" ? ctx.body.email.trim().toLowerCase() : "";
+      if (email && (await ctx.context.internalAdapter.findUserByEmail(email))) {
+        throw new APIError("UNPROCESSABLE_ENTITY", {
+          code: "USER_ALREADY_EXISTS",
+          message: "An account with this email already exists.",
+        });
       }
-      if (!(await claimSecurityEmail(user.id, "existing"))) return;
-      await sendExistingAccountEmail(user.email, { userName: user.name || "there" }).catch((err) =>
-        logSecurityEmailError("existing-account", err)
-      );
-    },
+    }),
   },
   emailVerification: {
     sendOnSignUp: true,
@@ -92,9 +82,6 @@ export const auth = betterAuth({
       await sendVerifyEmail(user.email, { userName: user.name || "there", url }).catch((err) =>
         logSecurityEmailError("verification", err)
       );
-    },
-    beforeEmailVerification: async (user) => {
-      await stripPasswordIfContested(user.id);
     },
     afterEmailVerification: async (user) => {
       sendWelcomeEmail(user.email, { userName: user.name ?? "Athlete" }).catch(() => {});

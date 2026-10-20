@@ -914,7 +914,11 @@
     "signInLink": "Sign in",
     "passwordHint": "At least 8 characters.",
     "passwordTooShort": "Your password must be at least 8 characters.",
-    "tooManyAttempts": "Too many attempts. Please wait a minute and try again."
+    "tooManyAttempts": "Too many attempts. Please wait a minute and try again.",
+    "emailTaken": "An account with this email already exists.",
+    "emailTakenSignIn": "Sign in",
+    "emailTakenOr": "or",
+    "emailTakenReset": "reset your password"
   },
   "AdminRoles": {
     "eyebrow": "Admin",
@@ -1572,7 +1576,6 @@
     "verifiedTitle": "Email confirmed",
     "verifiedBody": "Thanks! Your email is confirmed and your account is ready.",
     "verifiedSignInBody": "Your email is confirmed. Sign in to continue.",
-    "setPasswordBody": "Your email is confirmed. For your security, choose a password for your account — we'll email you a link to set it.",
     "continue": "Continue",
     "goToSignIn": "Go to sign in",
     "backToSignIn": "Back to sign in",
