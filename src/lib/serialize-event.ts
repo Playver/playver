@@ -44,12 +44,15 @@ function formatLocalTimestamp(value: Date | string) {
 }
 
 export function serializeEvent(row: EventRow) {
+  // Never pass aggregate audience and commercial data to client components.
+  const publicFields = { ...row } as EventRow & { activityProfile?: unknown };
+  delete publicFields.activityProfile;
   const rawItems: GalleryItem[] = row.galleryItems ?? [];
   const galleryItems: GalleryItem[] = rawItems.length > 0
     ? rawItems
     : (row.galleryUrls ?? []).map(url => ({ url, type: "image" as const }));
   return {
-    ...row,
+    ...publicFields,
     startDateTime: formatLocalTimestamp(row.startDateTime),
     endDateTime: formatLocalTimestamp(row.endDateTime),
     createdAt: new Date(row.createdAt).toISOString(),

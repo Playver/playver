@@ -1,3 +1,4 @@
+import { publicEvent } from "@/lib/activity-schema";
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 import { sendUpcomingEventEmail } from "@/lib/emails";
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
       FROM "event_participant" ep
       JOIN "event" e ON e.id = ep."eventId"
       JOIN "user" u  ON u.id = ep."userId"
-      WHERE ${between} AND u.email IS NOT NULL AND e.status = 'active'
+      WHERE ${publicEvent("e")} AND ${between} AND u.email IS NOT NULL AND e.status = 'active'
     `);
 
     // Tournament team members — union captains + tournament_team_member rows,
@@ -52,7 +53,7 @@ export async function GET(request: Request) {
       JOIN "tournament_team" tt ON tt.id = participants."teamId"
       JOIN "event" e ON e.id = tt."tournamentId"
       JOIN "user" u ON u.id = participants."userId"
-      WHERE ${between} AND u.email IS NOT NULL AND e.status = 'active'
+      WHERE ${publicEvent("e")} AND ${between} AND u.email IS NOT NULL AND e.status = 'active'
     `);
 
     // Deduplicate by email+eventId so nobody gets two emails for the same reminder

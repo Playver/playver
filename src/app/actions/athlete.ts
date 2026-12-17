@@ -13,6 +13,7 @@
 // athlete_achievement are all bolted onto (or alongside) the base Better
 // Auth "user" table via lazy DDL below rather than a separate profile table.
 
+import { publicEvent } from "@/lib/activity-schema";
 import { headers } from "next/headers";
 import { pool } from "@/lib/db";
 import { auth } from "@/lib/auth";
@@ -280,8 +281,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile 
               e."startDateTime", e."endDateTime", e."coverImageUrl", e.status,
               CASE WHEN e."organizerId" = $1 THEN 'organizer' ELSE 'participant' END AS role
        FROM "event" e
-       WHERE e."organizerId" = $1
-          OR e.id IN (SELECT "eventId" FROM "event_participant" WHERE "userId" = $1)
+       WHERE ${publicEvent("e")} AND (e."organizerId" = $1
+          OR e.id IN (SELECT "eventId" FROM "event_participant" WHERE "userId" = $1))
        ORDER BY e."startDateTime" DESC`,
       [userId]
     ),

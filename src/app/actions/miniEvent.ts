@@ -3,9 +3,9 @@
 // "Mini-events" — free-for-all side competitions inside a tournament that
 // aren't a team-vs-team game (e.g. a 3-point contest, a skills challenge):
 // individual players get a single score rather than a box score. Reuses
-// game.ts's assertCanManageTournament() for authorization, so the same
-// creator-or-super-admin-only gap noted there applies here too.
+// game.ts's assertCanManageTournament() for authorization.
 
+import { mayReadActivity } from "@/lib/event-visibility";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -69,6 +69,7 @@ function mapMiniEventRow(row: MiniEventRow): MiniEvent {
 // ─── Reads ───────────────────────────────────────────────────────────────────
 
 export async function getTournamentPlayers(tournamentId: string): Promise<TournamentPlayer[]> {
+  if (!(await mayReadActivity(tournamentId))) return [];
   const res = await pool.query(
     `SELECT DISTINCT u.id as "userId", u.name, u.image
      FROM "tournament_team" tt
@@ -87,6 +88,7 @@ export async function getTournamentPlayers(tournamentId: string): Promise<Tourna
 }
 
 export async function getMiniEventsForEvent(tournamentId: string): Promise<MiniEvent[]> {
+  if (!(await mayReadActivity(tournamentId))) return [];
   await ensureMiniEventTables();
   const res = await pool.query(
     `SELECT * FROM "mini_event" WHERE "tournamentId" = $1 ORDER BY "scheduledTime" ASC`,
@@ -98,7 +100,7 @@ export async function getMiniEventsForEvent(tournamentId: string): Promise<MiniE
 export async function getMiniEventDetail(miniEventId: string): Promise<MiniEventDetail | null> {
   await ensureMiniEventTables();
   const res = await pool.query(`SELECT * FROM "mini_event" WHERE id = $1`, [miniEventId]);
-  if (!res.rows[0]) return null;
+  if (!res.rows[0] || !(await mayReadActivity(res.rows[0].tournamentId))) return null;
 
   const resultsRes = await pool.query(
     `SELECT mer."userId", mer.score, u.name, u.image

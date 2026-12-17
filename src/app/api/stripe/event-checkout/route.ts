@@ -1,3 +1,4 @@
+import { registrationOpen } from "@/lib/activity-schema";
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
 
   const eventRes = await pool.query(
     `SELECT id, title, "organizerId", capacity, price, status, "endDateTime"
-     FROM "event" WHERE id = $1`,
+     FROM "event" e WHERE id = $1 AND ${registrationOpen("e")}`,
     [eventId]
   );
   const event = eventRes.rows[0];
