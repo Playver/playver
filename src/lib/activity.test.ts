@@ -191,12 +191,12 @@ describe("Activity migration and queries", () => {
         await update("org", { profile: { spectators: null }, registration: { mode: "none" } }),
       ).toMatchObject([{ profile: { participants: 100, spectators: null }, registration: { mode: "none" } }]);
 
-      // Once someone has registered: no date changes or leaving Playver
-      // registration through this API (postponeEvent handles dates).
+      // Once someone has registered: registration can't leave Playver, but
+      // dates can still change (the caller reschedules and notifies).
       await db.exec(`UPDATE "event" SET "activityRegistration"='{"mode":"playver"}' WHERE id='old';
         INSERT INTO "event_participant" VALUES ('p1','old','u1')`);
-      expect(await update("org", { endDateTime: "2027-03-03T00:00" })).toEqual([]);
       expect(await update("org", { registration: { mode: "none" } })).toEqual([]);
+      expect(await update("org", { endDateTime: "2027-03-03T00:00" })).toHaveLength(1);
       expect(await update("org", { visibility: "public", title: "Renamed" })).toMatchObject([
         { visibility: "public", title: "Renamed" },
       ]);

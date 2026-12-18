@@ -73,6 +73,15 @@ export const settingsSchema = z.strictObject({
   // from the dates; cancelled goes through cancelEvent (refunds, emails).
   lifecycle: z.enum(["draft", "scheduled"]).default("draft"),
 });
+// What the organizer create/edit form sends: the activity settings plus the
+// publication choice. New activities are private unless published.
+export const formSettingsSchema = settingsSchema.extend({
+  visibility: z.enum(["public", "private"]).default("private"),
+});
+export type ActivityProfile = z.output<typeof profileSchema>;
+export type ActivityRegistration = z.output<typeof registration>;
+export type ActivityFormSettings = z.input<typeof formSettingsSchema>;
+
 const recurrence = z
   .strictObject({
     daysOfWeek: z

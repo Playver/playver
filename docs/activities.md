@@ -1,11 +1,23 @@
-# Activity management API — ActiveCollab 213
+# Activity management — ActiveCollab 213
 
-The new controls are backend-only pending design approval, exposed through
-`/api/activities`. Activities created through that API start **private** and
-**draft**. The existing organizer form has no publish control yet, so events it
-creates stay public, scheduled and on Playver registration, exactly as before;
-that switches to private-by-default when the redesigned form ships its publish
-toggle. Existing events stayed public. Published events keep their IDs and URLs.
+Organizers manage activities in the regular create/edit event form:
+activity type, competition level, format and structured location (Basic
+info), aggregate audience estimates (Audience), how people register — through
+Playver, an external link, or no registration (Registration) — and Private or
+Public (Publication). "Save as draft" stores a draft; the main button saves it
+as scheduled. New activities start **private**. The organizer's event page
+shows Public/Private, Draft and Registration badges with one-click Publish /
+Unpublish. Existing events stayed public. Published events keep their IDs and
+URLs.
+
+**Dates:** changing the start or end in the edit form reschedules the event:
+the new start must be in the future (when the start moves), cancelled events
+can't be rescheduled, and everyone signed up gets the "Rescheduled" email with
+the new start and end. The organizer button is now just "Cancel event". The
+activities API below applies the same rules.
+
+`/api/activities` is a backend endpoint (same session login) used for scripted
+testing and future integrations; the screens don't need it.
 
 Who can see a private activity: active members of its organization (any role;
 editing still needs MANAGE_EVENTS), super admins, and anyone already registered
@@ -73,8 +85,9 @@ confirm members of an existing team.
   a profile field. Arrays replace the previous selections. Registration replaces
   the entire setting. Send JSON from the same origin.
 - Once an activity has registrations (any participant or active team), PATCH
-  refuses (409) date changes — use the organizer's Postpone action, which
-  notifies participants — and switching registration away from Playver.
+  refuses (409) switching registration away from Playver. Date changes are
+  allowed and reschedule the activity: start in the future when it moves,
+  not on cancelled activities, and everyone signed up is emailed.
 - Date-times are local wall-clock values like the existing form sends
   (`2027-03-01T10:00`). Values with `Z` or an offset are rejected (400),
   because the columns have no time zone and the offset would be dropped.

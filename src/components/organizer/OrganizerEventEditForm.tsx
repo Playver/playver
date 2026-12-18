@@ -1,6 +1,6 @@
 "use client";
 
-import CreateEventForm from "@/components/events/CreateEventForm";
+import CreateEventForm, { type InitialActivity } from "@/components/events/CreateEventForm";
 import type { EventItem, FormField, EventCategory, EventPricingTier } from "@/app/actions/event";
 
 // Thin wrapper around CreateEventForm for the organizer console's edit page.
@@ -13,7 +13,9 @@ export default function OrganizerEventEditForm({
   formFields,
   categories,
   pricingTiers,
+  activity,
 }: {
+  activity: InitialActivity | null;
   event: EventItem;
   formFields: FormField[];
   categories: EventCategory[];
@@ -25,6 +27,7 @@ export default function OrganizerEventEditForm({
       initialFormFields={formFields}
       initialCategories={categories}
       initialPricingTiers={pricingTiers}
+      initialActivity={activity}
       eventId={event.id}
     />
   );

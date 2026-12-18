@@ -8,6 +8,7 @@ import type { EventItem } from "@/app/actions/event";
 import ComingSoonPanel from "@/components/organizer/ComingSoonPanel";
 import CreateEventButton from "@/components/events/CreateEventButton";
 import EventCard from "@/components/events/EventCard";
+import { ActivityBadges } from "@/components/organizer/EventPublishToggle";
 
 export default async function OrganizerEventsPage() {
   const [t, tEvents] = await Promise.all([
@@ -64,15 +65,21 @@ export default async function OrganizerEventsPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {events.map((event) => (
-            <EventCard
-              key={event.id}
-              event={event}
-              freeLabel={tEvents("free")}
-              endedLabel={tEvents("eventEnded")}
-              joinedLabel={joinedLabel(event)}
-              organizerLabel={tEvents("organizedBy")}
-              href={`/organizer/events/${event.id}`}
-            />
+            <div key={event.id} className="flex flex-col gap-2">
+              <ActivityBadges
+                visibility={event.visibility ?? "public"}
+                lifecycle={event.lifecycle ?? "scheduled"}
+                registrationMethod={event.activityRegistration?.mode ?? "playver"}
+              />
+              <EventCard
+                event={event}
+                freeLabel={tEvents("free")}
+                endedLabel={tEvents("eventEnded")}
+                joinedLabel={joinedLabel(event)}
+                organizerLabel={tEvents("organizedBy")}
+                href={`/organizer/events/${event.id}`}
+              />
+            </div>
           ))}
         </div>
       )}

@@ -10,9 +10,10 @@ export const projection = `id,title,sport,"eventType",description,location,"star
  ${lifecycleSql('"event"')} AS lifecycle`;
 
 // An event "has registrations" when anyone has signed up individually or a
-// team has registered. Such events keep their dates and Playver registration
-// unless changed through the existing workflows (postponeEvent notifies and
-// re-checks; switching registration away would strand paid registrants).
+// team has registered. Such events keep Playver registration: switching it
+// away would strand people who signed up (and maybe paid). Date changes are
+// allowed — they go through the reschedule rules and notify everyone
+// (src/lib/event-reschedule.ts).
 export const hasRegistrationsSql = (alias: string) => `(
   EXISTS (SELECT 1 FROM "event_participant" ep WHERE ep."eventId" = ${alias}.id)
   OR EXISTS (SELECT 1 FROM "tournament_team" tt WHERE tt."tournamentId" = ${alias}.id AND tt.status = 'active')
@@ -20,11 +21,7 @@ export const hasRegistrationsSql = (alias: string) => `(
 
 // Whether a patch needs the event to have no registrations.
 export function patchNeedsNoRegistrations(patch: z.output<typeof activityPatch>) {
-  return (
-    patch.startDateTime !== undefined ||
-    patch.endDateTime !== undefined ||
-    (patch.registration !== undefined && patch.registration.mode !== "playver")
-  );
+  return patch.registration !== undefined && patch.registration.mode !== "playver";
 }
 
 export function activityUpdate(

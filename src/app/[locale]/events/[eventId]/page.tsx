@@ -11,6 +11,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import LoggedInPageShell from "@/components/layout/LoggedInPageShell";
 import EventJoinButton from "@/components/events/EventJoinButton";
+import RegistrationNotice from "@/components/events/RegistrationNotice";
 import EventCoverImage from "@/components/events/EventCoverImage";
 import EventDetailsTabs from "@/components/events/EventDetailsTabs";
 import AdminDeleteEventButton from "@/components/events/AdminDeleteEventButton";
@@ -112,6 +113,22 @@ export default async function EventDetailsPage({
   // backfill guarantee), so this renders identically to before for them.
   const isTeamEvent = event.registrationMode === "team";
   const hasSchedule = event.hasCompetitionSchedule;
+
+  // How people register (ActiveCollab 213). Playver sign-ups only open for
+  // public, non-draft activities using Playver registration — the same rule
+  // joinEvent/checkout enforce server-side (registrationOpen). People already
+  // registered keep their join/leave and team panels regardless.
+  const registration = event.activityRegistration ?? { mode: "playver" as const };
+  const signupsOpen =
+    registration.mode === "playver" &&
+    (event.visibility ?? "public") === "public" &&
+    (event.lifecycle ?? "scheduled") !== "draft";
+  const registrationNotice = (
+    <RegistrationNotice
+      method={registration.mode}
+      externalUrl={registration.mode === "external" ? registration.url : undefined}
+    />
+  );
 
   const [joinedSet, participants, formFields, userRole, availableWalletCents, categories, tiers] = await Promise.all([
     session && !isTeamEvent ? getEventParticipationMap([event.id]) : Promise.resolve(new Set<string>()),
@@ -356,6 +373,8 @@ export default async function EventDetailsPage({
                           />
                         ) : myTeam && isMember ? (
                           <TournamentMemberPanel team={myTeam} />
+                        ) : !signupsOpen && !isEnded && event.status === "active" ? (
+                          registrationNotice
                         ) : session && !isEnded && event.status === "active" ? (
                           <>
                             <TournamentRegisterButton
@@ -454,7 +473,9 @@ export default async function EventDetailsPage({
                         </Link>
                       )
                     )}
-                    {session ? (
+                    {!signupsOpen && !joinedSet.has(event.id) && !isEnded && event.status === "active" ? (
+                      registrationNotice
+                    ) : session ? (
                       <EventJoinButton
                         eventId={event.id}
                         isJoined={joinedSet.has(event.id)}
