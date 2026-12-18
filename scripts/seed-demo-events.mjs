@@ -232,6 +232,16 @@ for (const e of EVENTS) {
   console.log(`  ✓ ${e.title} — ${e.start.replace("T", " ")} (Montréal)`);
 }
 
+// Demo events are public. Once migrate-activity.mjs has run, new event rows
+// default to private, so publish them explicitly (no-op before that).
+await pool.query(`
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'event' AND column_name = 'visibility') THEN
+      UPDATE "event" SET visibility = 'public' WHERE "isDemoDefault" = true AND visibility <> 'public';
+    END IF;
+  END $$;
+`);
+
 const flagged = await pool.query(`SELECT count(*)::int n FROM "event" WHERE "isDemoDefault" = true`);
 console.log(`✓ Done. ${flagged.rows[0].n} events are marked as demo defaults.`);
 await pool.end();

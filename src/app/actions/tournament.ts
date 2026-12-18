@@ -22,6 +22,8 @@
 // game.ts's assertCanManageTournament(), with the same creator-or-super-admin
 // gap noted there.
 
+import { registrationOpen } from "@/lib/activity-schema";
+import { mayReadActivity } from "@/lib/event-visibility";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -155,6 +157,7 @@ async function fetchTeamWithMembers(teamId: string): Promise<TournamentTeam | nu
 // ─── Reads ───────────────────────────────────────────────────────────────────
 
 export async function getTournamentTeams(tournamentId: string): Promise<PublicTournamentTeam[]> {
+  if (!(await mayReadActivity(tournamentId))) return [];
   await ensureTournamentTables();
 
   const teamsRes = await pool.query(
@@ -183,6 +186,7 @@ export async function getTournamentTeams(tournamentId: string): Promise<PublicTo
 }
 
 export async function getMyTournamentTeam(tournamentId: string): Promise<TournamentTeam | null> {
+  if (!(await mayReadActivity(tournamentId))) return null;
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   await ensureTournamentTables();
@@ -337,7 +341,7 @@ export async function getJoinableTournamentRegistrations(linkedTeamId: string): 
   const rows = await pool.query(
     `SELECT tt.id, tt."tournamentId", tt."playerCount", tt."captainId", e.title
      FROM "tournament_team" tt
-     JOIN "event" e ON e.id = tt."tournamentId"
+     JOIN "event" e ON e.id = tt."tournamentId" AND ${registrationOpen("e")}
      WHERE tt."linkedTeamId" = $1 AND tt."recruitmentStatus" = 'open' AND e."endDateTime" >= NOW()`,
     [linkedTeamId]
   );
@@ -403,7 +407,7 @@ async function ensureTeamMemberTable() {
 async function checkCanRegister(tournamentId: string, userId: string, categoryId?: string) {
   await ensureEventRegistrationTables();
   const tournamentRes = await pool.query(
-    `SELECT id, status, "endDateTime", price, capacity, sport, location FROM "event" WHERE id = $1 AND "registrationMode" = 'team'`,
+    `SELECT id, status, "endDateTime", price, capacity, sport, location FROM "event" e WHERE id = $1 AND ${registrationOpen("e")} AND "registrationMode" = 'team'`,
     [tournamentId]
   );
   if (!tournamentRes.rows[0]) return { error: "Tournament not found" as string };
@@ -631,6 +635,7 @@ export async function confirmTournamentMembership(token: string): Promise<{ erro
       `SELECT ttm.id, ttm."teamId", tt."tournamentId", tt.name as "teamName"
        FROM "tournament_team_member" ttm
        JOIN "tournament_team" tt ON tt.id = ttm."teamId"
+       JOIN "event" e ON e.id = tt."tournamentId"
        WHERE ttm."confirmationToken" = $1`,
       [token]
     );
@@ -741,7 +746,7 @@ export async function requestToJoinTeam(teamId: string): Promise<{ error?: strin
     const teamRes = await pool.query(
       `SELECT tt.*, e."endDateTime", e.title AS "tournamentTitle"
        FROM "tournament_team" tt
-       JOIN "event" e ON e.id = tt."tournamentId"
+       JOIN "event" e ON e.id = tt."tournamentId" AND ${registrationOpen("e")}
        WHERE tt.id = $1`,
       [teamId]
     );
@@ -811,6 +816,8 @@ export async function respondToJoinRequest(requestId: string, accept: boolean): 
     if (req.status !== "pending") return { error: "Request is no longer pending" };
 
     if (accept) {
+      const open = await pool.query(`SELECT 1 FROM "event" e WHERE id=$1 AND ${registrationOpen("e")}`, [req.tournamentId]);
+      if (!open.rowCount) return { error: "Registration unavailable" };
       const memberCount = await pool.query(
         `SELECT COUNT(*) FROM "tournament_team_member" WHERE "teamId" = $1 AND "confirmationStatus" != 'declined'`,
         [req.teamId]
@@ -877,7 +884,7 @@ export async function joinTeamViaInvite(inviteCode: string): Promise<{ error?: s
 
     const teamRes = await pool.query(
       `SELECT tt.*, e."endDateTime" FROM "tournament_team" tt
-       JOIN "event" e ON e.id = tt."tournamentId"
+       JOIN "event" e ON e.id = tt."tournamentId" AND ${registrationOpen("e")}
        WHERE tt."inviteCode" = $1`,
       [inviteCode]
     );

@@ -75,8 +75,8 @@ const eventId = crypto.randomUUID();
 const startDateTime = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // one week out
 const endDateTime = new Date(startDateTime.getTime() + 2 * 60 * 60 * 1000); // +2h
 await pool.query(
-  `INSERT INTO "event" ("id", "title", "sport", "eventType", "location", "startDateTime", "endDateTime", "organizerId", "organizationId", "capacity")
-   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+  `INSERT INTO "event" ("id", "title", "sport", "eventType", "location", "startDateTime", "endDateTime", "organizerId", "organizationId", "capacity", "visibility")
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'public')`,
   [eventId, "Staging Test Pickup Game", "Basketball", "Pickup Game", "Test Gym, Staging City", startDateTime, endDateTime, userId, orgId, 10]
 );
 console.log(`✓ event (${eventId})`);

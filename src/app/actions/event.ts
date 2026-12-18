@@ -21,6 +21,8 @@
 // detailed comments in place at each function — read those before changing
 // money-movement code.
 
+import { registrationOpen } from "@/lib/activity-schema";
+import { settingsSchema } from "@/lib/activity";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import type { PoolClient } from "@neondatabase/serverless";
@@ -28,7 +30,7 @@ import { calculateFees, netForCollected } from "@/lib/payment-fees";
 import { assertPaidCheckoutSession } from "@/lib/verify-checkout-session";
 import { applyRefundFees, getRefundFeeStatus, notifyAdminsOfRefundFlag } from "@/lib/refund-fees";
 import { auth } from "@/lib/auth";
-import { eventVisibilitySql, getEventViewer } from "@/lib/event-visibility";
+import { eventVisibilitySql, getEventViewer, mayReadActivity } from "@/lib/event-visibility";
 import { pool, withTransaction } from "@/lib/db";
 import { sendEventJoinedEmail, sendNewParticipantEmail, sendEventFullEmail, sendPaymentReceiptEmail, sendEventCancelledEmail, sendEventPostponedEmail } from "@/lib/emails";
 import { resend, FROM, layout, ctaButton, BASE_URL } from "@/lib/emails/_shared";
@@ -194,7 +196,7 @@ async function authorizeEventManagement(
   if (!row) return { error: "Event not found" };
 
   const isSuperAdmin = roleRow.rows[0]?.role === "super_admin";
-  let authorized = row.organizerId === userId || isSuperAdmin;
+  let authorized = (!row.organizationId && row.organizerId === userId) || isSuperAdmin;
   if (!authorized && row.organizationId) {
     const membership = await pool.query(
       `SELECT role FROM "organization_membership" WHERE "userId" = $1 AND "organizationId" = $2 AND status = 'active'`,
@@ -208,6 +210,7 @@ async function authorizeEventManagement(
 }
 
 export async function createEvent(data: {
+  activity?: import("zod").input<typeof settingsSchema>;
   title: string;
   sport: string;
   eventType: string;
@@ -261,6 +264,15 @@ export async function createEvent(data: {
   const galleryUrls = galleryItems.map(i => i.url);
   const agendaItems = data.agendaItems ?? [];
 
+  // Two callers. The activities API (src/app/api/activities) passes
+  // `activity`: those start private, with the lifecycle and registration
+  // method it chose. The existing organizer form doesn't, and has no publish
+  // control yet — so its events keep today's behaviour (public, scheduled,
+  // Playver registration) until the redesigned form ships a publish toggle.
+  const visibility = data.activity ? "private" : "public";
+  const settings = settingsSchema.parse(data.activity ?? {
+    registration: { mode: "playver" }, lifecycle: "scheduled",
+  });
   const id = crypto.randomUUID();
   await pool.query(
     `INSERT INTO "event" (
@@ -268,8 +280,8 @@ export async function createEvent(data: {
        "startDateTime", "endDateTime", "coverImageUrl", "galleryUrls", "galleryItems",
        "registrationMode", capacity, "maxPlayersPerTeam",
        description, rules, "organizerId", "organizationId", "customFormEnabled", price, "agendaItems",
-       "hasCompetitionSchedule", "recurrenceRule", "createdAt", "updatedAt"
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22::jsonb,NOW(),NOW())`,
+       "hasCompetitionSchedule", "recurrenceRule", "createdAt", "updatedAt", visibility, lifecycle, "activityProfile", "activityRegistration"
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22::jsonb,NOW(),NOW(),$23,$24,$25::jsonb,$26::jsonb)`,
     [
       id, data.title, data.sport, data.eventType, data.location,
       data.startDateTime, data.endDateTime, data.coverImageUrl ?? null,
@@ -281,6 +293,7 @@ export async function createEvent(data: {
       JSON.stringify(agendaItems),
       data.hasCompetitionSchedule ?? false,
       data.recurrenceRule ? JSON.stringify(data.recurrenceRule) : null,
+      visibility, settings.lifecycle, JSON.stringify(settings.profile), JSON.stringify(settings.registration),
     ]
   );
 
@@ -450,6 +463,7 @@ export async function getJoinedTournaments() {
 }
 
 export async function getEventById(eventId: string) {
+  if (!(await mayReadActivity(eventId))) return null;
   await ensureEventParticipantsTable();
   const result = await pool.query(
     `SELECT e.*, COALESCE(o.name, u.name) as "organizerName", o.slug as "organizationSlug", o."logoUrl" as "organizationLogo",
@@ -571,6 +585,7 @@ export async function getEventParticipationMap(eventIds: string[]): Promise<Set<
 }
 
 export async function getEventParticipants(eventId: string): Promise<EventParticipant[]> {
+  if (!(await mayReadActivity(eventId))) return [];
   await ensureEventParticipantsTable();
   const result = await pool.query(
     `SELECT u.id, u.name, u.image, ep."joinedAt"
@@ -706,7 +721,7 @@ export async function joinEvent(eventId: string, categoryId?: string, pricingTie
     await ensureEventParticipantsTable();
 
     const event = await pool.query(
-      `SELECT id, title, sport, location, "organizerId", capacity, status, "endDateTime", "startDateTime" FROM "event" WHERE id = $1`,
+      `SELECT id, title, sport, location, "organizerId", capacity, status, "endDateTime", "startDateTime" FROM "event" e WHERE id = $1 AND ${registrationOpen("e")}`,
       [eventId]
     );
     if (event.rows.length === 0) return { error: "Event not found" };
@@ -807,7 +822,7 @@ export async function payForEventWithWallet(eventId: string, categoryId?: string
     await ensureEventParticipantsTable();
 
     const eventRes = await pool.query(
-      `SELECT id, title, sport, location, "organizerId", "organizationId", capacity, price, status, "endDateTime", "startDateTime" FROM "event" WHERE id = $1`,
+      `SELECT id, title, sport, location, "organizerId", "organizationId", capacity, price, status, "endDateTime", "startDateTime" FROM "event" e WHERE id = $1 AND ${registrationOpen("e")}`,
       [eventId]
     );
     const event = eventRes.rows[0];
@@ -1748,6 +1763,7 @@ export async function postponeEvent(
 }
 
 export async function getEventFormFields(eventId: string): Promise<FormField[]> {
+  if (!(await mayReadActivity(eventId))) return [];
   await ensureFormTables();
   const result = await pool.query(
     `SELECT id, "eventId", label, "fieldType", required, options, "order"
@@ -1771,6 +1787,7 @@ export async function getEventFormFields(eventId: string): Promise<FormField[]> 
 }
 
 export async function getEventCategories(eventId: string): Promise<EventCategory[]> {
+  if (!(await mayReadActivity(eventId))) return [];
   await ensureEventRegistrationTables();
   const result = await pool.query(
     `SELECT id, "eventId", name, description, capacity, "maxPlayersPerTeam", price, "startTime", "endTime", "sortOrder"
@@ -1798,6 +1815,7 @@ export async function getEventCategories(eventId: string): Promise<EventCategory
 }
 
 export async function getEventPricingTiers(eventId: string): Promise<EventPricingTier[]> {
+  if (!(await mayReadActivity(eventId))) return [];
   await ensureEventRegistrationTables();
   const result = await pool.query(
     `SELECT id, "eventId", label, price, "sortOrder"
@@ -1830,7 +1848,7 @@ export async function joinEventWithForm(
     await ensureFormTables();
 
     const event = await pool.query(
-      `SELECT id, title, sport, location, "organizerId", capacity, status, "endDateTime", "startDateTime" FROM "event" WHERE id = $1`,
+      `SELECT id, title, sport, location, "organizerId", capacity, status, "endDateTime", "startDateTime" FROM "event" e WHERE id = $1 AND ${registrationOpen("e")}`,
       [eventId]
     );
     if (event.rows.length === 0) return { error: "Event not found" };

@@ -21,7 +21,6 @@ import BackButton from "@/components/layout/BackButton";
 import ShareButton from "@/components/share/ShareButton";
 import { shareMetadata } from "@/lib/share-metadata";
 import { auth } from "@/lib/auth";
-import { canViewEvent, getEventViewer } from "@/lib/event-visibility";
 import { getEventById, getEventParticipants, getEventParticipationMap, getEventFormFields, getEventCategories, getEventPricingTiers } from "@/app/actions/event";
 import { getUserOrganizations } from "@/app/actions/organization";
 import { canManageOrgEvent } from "@/app/actions/organizer-events";
@@ -54,7 +53,7 @@ function isMobileUserAgent(userAgent: string) {
 export async function generateMetadata({ params }: { params: Promise<{ eventId: string }> }): Promise<Metadata> {
   const { eventId } = await params;
   const event = await getEventById(eventId);
-  if (!event || !(await canViewEvent(await getEventViewer(), event))) return {};
+  if (!event) return {};
   const when = new Date(event.startDateTime).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
   return shareMetadata({
     title: event.title,
@@ -103,7 +102,7 @@ export default async function EventDetailsPage({
   }
 
   const event = await getEventById(eventId);
-  if (!event || !(await canViewEvent(await getEventViewer(), event))) notFound();
+  if (!event) notFound();
 
   // Two independent axes replacing the old single isTournament check (which
   // was really "team registration" and "has a games schedule" conflated into

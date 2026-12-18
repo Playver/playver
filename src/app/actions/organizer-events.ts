@@ -54,7 +54,7 @@ export type OrganizerEventDetail =
 
 // Powers /organizer/events/[eventId]. Verifies the event actually belongs to
 // the caller's active org — without this, any org member could load another
-// org's event by guessing its id, since getEventById itself has no org check.
+// org's event by guessing its id, even when managing several organizations.
 export async function getOrganizerEventDetail(eventId: string): Promise<OrganizerEventDetail> {
   const { organization } = await requireOrganizationPermission("MANAGE_EVENTS");
 

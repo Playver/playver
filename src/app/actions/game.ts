@@ -7,6 +7,9 @@
 // tournamentId = event.id. Box-score tables self-create lazily — see
 // ensureGameTables() in src/lib/game-tables.ts.
 
+import { canManageOrgEvent } from "./organizer-events";
+import { publicEvent } from "@/lib/activity-schema";
+import { mayReadActivity } from "@/lib/event-visibility";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -90,19 +93,16 @@ type GameRow = {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-// Note: this only recognizes the tournament's original creator (organizerId)
-// or a super_admin — unlike event.ts's authorizeEventManagement(), it does NOT
-// check org-level MANAGE_EVENTS permission. An org STAFF member who didn't
-// personally create the tournament can edit its details via event.ts but
-// can't manage its games/results through this file. Worth reconciling if game
-// management needs to open up to the same org-permission model.
 export async function assertCanManageTournament(tournamentId: string, userId: string) {
   const [eventRes, roleRes] = await Promise.all([
-    pool.query(`SELECT "organizerId" FROM "event" WHERE id = $1`, [tournamentId]),
+    pool.query(`SELECT "organizerId", "organizationId" FROM "event" WHERE id = $1`, [tournamentId]),
     pool.query(`SELECT role FROM "user" WHERE id = $1`, [userId]),
   ]);
   if (!eventRes.rows[0]) throw new Error("Tournament not found");
-  const isOrganizer = eventRes.rows[0].organizerId === userId;
+  const { organizationId, organizerId } = eventRes.rows[0];
+  const isOrganizer = organizationId
+    ? await canManageOrgEvent(organizationId, userId)
+    : organizerId === userId;
   const isSuperAdmin = roleRes.rows[0]?.role === "super_admin";
   if (!isOrganizer && !isSuperAdmin) throw new Error("Forbidden");
 }
@@ -178,6 +178,7 @@ const GAME_SELECT = `
 
 export async function getGamesForEvent(tournamentId: string): Promise<Game[]> {
   await ensureGameTables();
+  if (!(await mayReadActivity(tournamentId))) return [];
   const res = await pool.query(
     `${GAME_SELECT} WHERE g."tournamentId" = $1 ORDER BY g."scheduledTime" ASC`,
     [tournamentId]
@@ -190,6 +191,7 @@ export async function getGameDetail(gameId: string): Promise<GameDetail | null> 
   const res = await pool.query(`${GAME_SELECT} WHERE g.id = $1`, [gameId]);
   if (!res.rows[0]) return null;
   const row = res.rows[0] as GameRow;
+  if (!(await mayReadActivity(row.tournamentId))) return null;
   const [homeRoster, awayRoster] = await Promise.all([
     row.homeTeamId ? buildBoxScore(row.homeTeamId, gameId) : Promise.resolve([]),
     row.awayTeamId ? buildBoxScore(row.awayTeamId, gameId) : Promise.resolve([]),
@@ -208,7 +210,7 @@ export async function getAthleteGameHistory(userId: string): Promise<AthleteGame
             gps."teamId" as "myTeamId"
      FROM "game_player_stat" gps
      JOIN "game" g ON g.id = gps."gameId"
-     JOIN "event" e ON e.id = g."tournamentId"
+     JOIN "event" e ON e.id = g."tournamentId" AND ${publicEvent("e")}
      JOIN "tournament_team" ht ON ht.id = g."homeTeamId"
      JOIN "tournament_team" at ON at.id = g."awayTeamId"
      WHERE gps."userId" = $1 AND g.status = 'final'
