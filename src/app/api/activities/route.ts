@@ -3,10 +3,9 @@ import { createEvent } from "@/app/actions/event";
 import { requireOrganizationPermission } from "@/app/actions/organization";
 import { ForbiddenError } from "@/lib/organizer-errors";
 import { activityPatch, newActivity } from "@/lib/activity";
-import { ensureActivities } from "@/lib/activity-db";
 import { pool } from "@/lib/db";
 
-import { projection, activityUpdate } from "@/lib/activity-queries";
+import { projection, activityUpdate, hasRegistrationsSql, patchNeedsNoRegistrations } from "@/lib/activity-queries";
 
 function error(message: string, status = 400) {
   return Response.json({ error: message }, { status });
@@ -39,7 +38,6 @@ async function handle(request: Request) {
       });
       return Response.json(created, { status: 201 });
     }
-    await ensureActivities();
     if (request.method === "GET") {
       const { rows } = await pool.query(
         `SELECT ${projection} FROM "event" WHERE "organizationId"=$1 AND ($2::text IS NULL OR id=$2) ORDER BY "startDateTime" DESC`,
@@ -56,10 +54,26 @@ async function handle(request: Request) {
     if (!result.success)
       return Response.json({ issues: result.error.issues }, { status: 400 });
     const patch = result.data;
+    // Pre-check only to give a precise error; the UPDATE re-checks every
+    // condition atomically, so a race can't slip past these rules.
+    const existing = await pool.query(
+      `SELECT status, ${hasRegistrationsSql("e")} AS "hasRegistrations"
+       FROM "event" e WHERE e."organizationId"=$1 AND e.id=$2`,
+      [organization.id, id],
+    );
+    const current = existing.rows[0];
+    if (!current) return error("Activity not found", 404);
+    if (current.status === "cancelled" && patch.lifecycle !== undefined)
+      return error("Cancelled activities keep their cancelled status", 409);
+    if (current.hasRegistrations && patchNeedsNoRegistrations(patch))
+      return error(
+        "This activity has registrations: change its dates with the organizer's Postpone action, and keep Playver registration",
+        409,
+      );
     const query = activityUpdate(organization.id, id, patch);
     const { rows } = await pool.query(query.text, query.values);
     if (!rows.length)
-      return error("Activity unavailable or invalid schedule/status", 404);
+      return error("Invalid schedule: the end must not be before the start", 400);
     revalidatePath("/events");
     revalidatePath("/organizer/events");
     revalidatePath("/events/" + id);

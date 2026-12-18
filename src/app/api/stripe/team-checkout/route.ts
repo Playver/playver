@@ -1,4 +1,3 @@
-import { registrationOpen } from "@/lib/activity-schema";
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
@@ -25,7 +24,7 @@ export async function POST(request: Request) {
   const result = await pool.query(
     `SELECT tt.id, tt.name, tt."captainId", tt.status, e.title, e."organizerId", e.price, e.status as "tournamentStatus", e.id as "tournamentId", e."endDateTime", ec.price as "categoryPrice"
      FROM "tournament_team" tt
-     JOIN "event" e ON e.id = tt."tournamentId" AND ${registrationOpen("e")}
+     JOIN "event" e ON e.id = tt."tournamentId"
      LEFT JOIN "event_category" ec ON ec.id = tt."categoryId"
      WHERE tt.id = $1`,
     [teamId]

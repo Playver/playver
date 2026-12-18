@@ -22,7 +22,7 @@
 // game.ts's assertCanManageTournament(), with the same creator-or-super-admin
 // gap noted there.
 
-import { publicEvent, registrationOpen } from "@/lib/activity-schema";
+import { registrationOpen } from "@/lib/activity-schema";
 import { mayReadActivity } from "@/lib/event-visibility";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -210,7 +210,7 @@ export async function getTournamentTeamByInviteCode(
   const res = await pool.query(
     `SELECT tt.id, e.title as "tournamentTitle"
      FROM "tournament_team" tt
-     JOIN "event" e ON e.id = tt."tournamentId" AND ${registrationOpen("e")}
+     JOIN "event" e ON e.id = tt."tournamentId"
      WHERE tt."inviteCode" = $1`,
     [inviteCode]
   );
@@ -273,7 +273,7 @@ export async function getCaptainedTournamentRegistrationsForLinkedTeam(
   const res = await pool.query(
     `SELECT tt.id AS "teamId", tt."tournamentId", e.title AS "tournamentTitle", e.price
      FROM "tournament_team" tt
-     JOIN "event" e ON e.id = tt."tournamentId" AND ${publicEvent("e")}
+     JOIN "event" e ON e.id = tt."tournamentId"
      WHERE tt."linkedTeamId" = $1 AND tt."captainId" = $2
      ORDER BY tt."createdAt" ASC`,
     [linkedTeamId, session.user.id]
@@ -635,7 +635,7 @@ export async function confirmTournamentMembership(token: string): Promise<{ erro
       `SELECT ttm.id, ttm."teamId", tt."tournamentId", tt.name as "teamName"
        FROM "tournament_team_member" ttm
        JOIN "tournament_team" tt ON tt.id = ttm."teamId"
-       JOIN "event" e ON e.id = tt."tournamentId" AND ${registrationOpen("e")}
+       JOIN "event" e ON e.id = tt."tournamentId"
        WHERE ttm."confirmationToken" = $1`,
       [token]
     );
@@ -1045,7 +1045,7 @@ export async function payForTeamWithWallet(teamId: string): Promise<{ error?: st
       `SELECT tt.id, tt.name, tt."captainId", tt.status, e.title, e.sport, e.location, e.price, e.status as "tournamentStatus",
               e.id as "tournamentId", e."organizerId", e."organizationId", e."startDateTime", e."endDateTime", ec.price as "categoryPrice"
        FROM "tournament_team" tt
-       JOIN "event" e ON e.id = tt."tournamentId" AND ${registrationOpen("e")}
+       JOIN "event" e ON e.id = tt."tournamentId"
        LEFT JOIN "event_category" ec ON ec.id = tt."categoryId"
        WHERE tt.id = $1`,
       [teamId]

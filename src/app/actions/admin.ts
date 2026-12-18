@@ -9,7 +9,6 @@
 // a normal user-triggered action would, so participants aren't left in the
 // dark about an admin intervening.
 
-import { registrationOpen } from "@/lib/activity-schema";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -133,10 +132,9 @@ export async function getEventNonParticipants(eventId: string) {
 export async function adminAddParticipant(eventId: string, userId: string) {
   await requireSuperAdmin();
   const [eventRow, userRow] = await Promise.all([
-    pool.query(`SELECT title, sport, location, "startDateTime", "organizerId", capacity FROM "event" e WHERE id = $1 AND ${registrationOpen("e")}`, [eventId]),
+    pool.query(`SELECT title, sport, location, "startDateTime", "organizerId", capacity FROM "event" WHERE id = $1`, [eventId]),
     pool.query(`SELECT name, email FROM "user" WHERE id = $1`, [userId]),
   ]);
-  if (!eventRow.rows.length) throw new Error("Registration unavailable");
   await pool.query(
     `INSERT INTO "event_participant" (id, "eventId", "userId")
      VALUES ($1, $2, $3)

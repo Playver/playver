@@ -69,9 +69,9 @@ const registration = z.discriminatedUnion("mode", [
 export const settingsSchema = z.strictObject({
   profile: profileSchema.default({}),
   registration: registration.default({ mode: "none" }),
-  lifecycle: z
-    .enum(["draft", "scheduled", "ongoing", "completed"])
-    .default("draft"),
+  // Only draft/scheduled are set by organizers. Ongoing and completed follow
+  // from the dates; cancelled goes through cancelEvent (refunds, emails).
+  lifecycle: z.enum(["draft", "scheduled"]).default("draft"),
 });
 const recurrence = z
   .strictObject({
@@ -93,7 +93,13 @@ const recurrence = z
     endDate: z.iso.date(),
   })
   .refine((r) => r.startDate <= r.endDate, "Invalid recurrence dates");
-const dateTime = z.iso.datetime({ local: true, offset: true });
+// Event times are stored as local wall-clock timestamps (no time zone), like
+// the existing event form sends them. An explicit offset or "Z" would be
+// silently dropped by Postgres and shift the event, so reject it.
+const dateTime = z.iso.datetime({ local: true, offset: false }).refine(
+  (v) => !/(z|[+-]\d{2}:?\d{2})$/i.test(v),
+  "Use a local date-time without a time zone, e.g. 2027-03-01T10:00",
+);
 const details = z.strictObject({
   title: label,
   sport: label,

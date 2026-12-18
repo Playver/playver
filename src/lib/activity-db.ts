@@ -1,28 +1,21 @@
 import { pool } from "./db";
-import { activityDDL } from "./activity-schema";
-let ready: Promise<void> | undefined;
-export function ensureActivities() {
-  return (ready ??= pool
-    .query(activityDDL)
-    .then(() => {})
-    .catch((error) => {
-      ready = undefined;
-      throw error;
-    }));
-}
+import { lifecycleSql } from "./activity-schema";
 
-// Internal projection only. Callers must resolve eligibility before reading data.
+// Internal projection for future commercial-matching services (not exposed
+// over HTTP yet). Both public and private activities are eligible; the caller
+// must supply the policy that checks the organization's commercial settings
+// and the campaign's eligibility rules before any data is returned.
 export async function readMatchingActivity(
   eventId: string,
   organizationId: string,
   eligible: (organizationId: string, eventId: string) => Promise<boolean>,
 ) {
   if (!(await eligible(organizationId, eventId))) return null;
-  await ensureActivities();
   const result = await pool.query(
-    `SELECT id,"organizationId",title,sport,"eventType",description,location,
- "startDateTime","endDateTime","recurrenceRule","activityProfile",visibility,status,lifecycle
- FROM "event" WHERE id=$1 AND "organizationId"=$2`,
+    `SELECT e.id, e."organizationId", e.title, e.sport, e."eventType", e.description, e.location,
+       e."startDateTime", e."endDateTime", e."recurrenceRule", e."activityProfile", e.visibility,
+       e."activityRegistration"->>'mode' AS "registrationMethod", ${lifecycleSql("e")} AS lifecycle
+     FROM "event" e WHERE e.id=$1 AND e."organizationId"=$2`,
     [eventId, organizationId],
   );
   return result.rows[0] ?? null;

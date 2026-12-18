@@ -63,6 +63,9 @@ const MIGRATION_SCRIPTS = [
   // Depends on organization wallet columns + wallet_withdrawal.organizationId.
   "migrate-payment-fees.mjs",
   "migrate-demo-events.mjs",
+  // Adds event.visibility/lifecycle/activityProfile/activityRegistration and
+  // the activity_change log. Must run before the app code that reads them.
+  "migrate-activity.mjs",
 ];
 
 // migrate-*.mjs files that intentionally do NOT belong in MIGRATION_SCRIPTS —

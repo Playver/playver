@@ -21,9 +21,8 @@
 // detailed comments in place at each function — read those before changing
 // money-movement code.
 
-import { publicEvent, registrationOpen } from "@/lib/activity-schema";
+import { registrationOpen } from "@/lib/activity-schema";
 import { settingsSchema } from "@/lib/activity";
-import { ensureActivities } from "@/lib/activity-db";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import type { PoolClient } from "@neondatabase/serverless";
@@ -265,10 +264,15 @@ export async function createEvent(data: {
   const galleryUrls = galleryItems.map(i => i.url);
   const agendaItems = data.agendaItems ?? [];
 
+  // Two callers. The activities API (src/app/api/activities) passes
+  // `activity`: those start private, with the lifecycle and registration
+  // method it chose. The existing organizer form doesn't, and has no publish
+  // control yet — so its events keep today's behaviour (public, scheduled,
+  // Playver registration) until the redesigned form ships a publish toggle.
+  const visibility = data.activity ? "private" : "public";
   const settings = settingsSchema.parse(data.activity ?? {
     registration: { mode: "playver" }, lifecycle: "scheduled",
   });
-  await ensureActivities();
   const id = crypto.randomUUID();
   await pool.query(
     `INSERT INTO "event" (
@@ -277,7 +281,7 @@ export async function createEvent(data: {
        "registrationMode", capacity, "maxPlayersPerTeam",
        description, rules, "organizerId", "organizationId", "customFormEnabled", price, "agendaItems",
        "hasCompetitionSchedule", "recurrenceRule", "createdAt", "updatedAt", visibility, lifecycle, "activityProfile", "activityRegistration"
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22::jsonb,NOW(),NOW(),'private',$23,$24::jsonb,$25::jsonb)`,
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22::jsonb,NOW(),NOW(),$23,$24,$25::jsonb,$26::jsonb)`,
     [
       id, data.title, data.sport, data.eventType, data.location,
       data.startDateTime, data.endDateTime, data.coverImageUrl ?? null,
@@ -289,7 +293,7 @@ export async function createEvent(data: {
       JSON.stringify(agendaItems),
       data.hasCompetitionSchedule ?? false,
       data.recurrenceRule ? JSON.stringify(data.recurrenceRule) : null,
-      settings.lifecycle, JSON.stringify(settings.profile), JSON.stringify(settings.registration),
+      visibility, settings.lifecycle, JSON.stringify(settings.profile), JSON.stringify(settings.registration),
     ]
   );
 
@@ -447,7 +451,7 @@ export async function getJoinedTournaments() {
          )
        )
      LEFT JOIN "tournament_team" all_tt ON all_tt."tournamentId" = e.id AND all_tt.status = 'active'
-     WHERE ${publicEvent("e")} AND e."organizerId" <> $1 AND e."registrationMode" = 'team'
+     WHERE e."organizerId" <> $1 AND e."registrationMode" = 'team'
      GROUP BY e.id, u.name, o.name, o.slug, o."logoUrl"
      ORDER BY
        CASE WHEN e.status = 'active' AND e."endDateTime" >= NOW() THEN 0 ELSE 1 END ASC,
@@ -493,7 +497,7 @@ export async function getMyEvents() {
      JOIN "user" u ON e."organizerId" = u.id
      LEFT JOIN "organization" o ON o.id = e."organizationId"
      LEFT JOIN "event_participant" ep ON ep."eventId" = e.id
-     WHERE ${publicEvent("e")} AND e."organizerId" = $1
+     WHERE e."organizerId" = $1
      GROUP BY e.id, u.name, o.name, o.slug, o."logoUrl"
      ORDER BY
        CASE WHEN e.status = 'active' AND e."endDateTime" >= NOW() THEN 0 ELSE 1 END ASC,
@@ -550,7 +554,7 @@ export async function getJoinedEvents() {
      FROM "event" e
      JOIN "user" u ON e."organizerId" = u.id
      LEFT JOIN "organization" o ON o.id = e."organizationId"
-     WHERE ${publicEvent("e")} AND e."organizerId" <> $1
+     WHERE e."organizerId" <> $1
        AND (
          EXISTS (SELECT 1 FROM "event_participant" ep WHERE ep."eventId" = e.id AND ep."userId" = $1)
          OR EXISTS (SELECT 1 FROM "tournament_team" tt WHERE tt."tournamentId" = e.id AND tt."captainId" = $1)
@@ -1161,7 +1165,6 @@ export async function updateEvent(eventId: string, data: {
 
   const authResult = await authorizeEventManagement(eventId, session.user.id);
   if ("error" in authResult) throw new Error(authResult.error);
-  await ensureActivities();
 
   const galleryItems = data.galleryItems ?? [];
   const galleryUrls = galleryItems.map(i => i.url);
@@ -1578,7 +1581,6 @@ export async function cancelEvent(
 
     const authResult = await authorizeEventManagement(eventId, session.user.id);
     if ("error" in authResult) return { error: authResult.error };
-    await ensureActivities();
 
     const flip = await pool.query(
       `UPDATE "event" SET status = 'cancelled', "updatedAt" = NOW() WHERE id = $1 AND status = 'active' RETURNING id`,
@@ -1723,7 +1725,6 @@ export async function postponeEvent(
 
     const authResult = await authorizeEventManagement(eventId, session.user.id);
     if ("error" in authResult) return { error: authResult.error };
-    await ensureActivities();
 
     if (new Date(newEndDateTime) <= new Date(newStartDateTime)) return { error: "End date must be after start date" };
     if (new Date(newStartDateTime) < new Date()) return { error: "New date must be in the future" };

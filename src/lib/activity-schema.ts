@@ -1,43 +1,33 @@
-// One transaction, serialized across cold starts. Legacy events remain public.
-// Capture updates from existing edit, postponement and cancellation paths too.
-export const activityDDL = `
-DO $migration$
-BEGIN
-  PERFORM pg_advisory_xact_lock(461316213);
-  IF to_regclass('activity_changes') IS NOT NULL THEN RETURN; END IF;
-  ALTER TABLE "event"
-    ADD COLUMN visibility text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public','private')),
-    ADD COLUMN "activityProfile" jsonb NOT NULL DEFAULT '{}',
-    ADD COLUMN "activityRegistration" jsonb NOT NULL DEFAULT '{"mode":"playver"}',
-    ADD COLUMN lifecycle text CHECK (lifecycle IN ('draft','scheduled','ongoing','completed','cancelled'));
-  ALTER TABLE "event" ALTER COLUMN visibility SET DEFAULT 'private';
-  CREATE TABLE activity_changes (
-    id bigserial PRIMARY KEY, event_id text NOT NULL, organization_id text NOT NULL,
-    kind text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
-    processed_at timestamptz
-  );
-  CREATE FUNCTION record_activity_change() RETURNS trigger LANGUAGE plpgsql AS $body$
-  BEGIN
-    IF NEW.status = 'cancelled' THEN NEW.lifecycle := 'cancelled'; END IF;
-    IF NEW."organizationId" IS NOT NULL THEN
-      INSERT INTO activity_changes(event_id,organization_id,kind)
-      VALUES (NEW.id,NEW."organizationId",CASE
-        WHEN TG_OP = 'INSERT' THEN 'created'
-        WHEN OLD.lifecycle IS DISTINCT FROM NEW.lifecycle OR OLD.status IS DISTINCT FROM NEW.status THEN 'status'
-        ELSE 'updated' END);
-    END IF;
-    RETURN NEW;
-  END;
-  $body$;
-  CREATE TRIGGER activity_changed BEFORE INSERT OR UPDATE ON "event"
-    FOR EACH ROW EXECUTE FUNCTION record_activity_change();
-END;
-$migration$;`;
+// SQL fragments shared by every query that decides whether an event is
+// publicly visible or open for new Playver registrations. The columns come
+// from scripts/migrate-activity.sql, which must run before this code deploys
+// (there is no lazy, in-app DDL for them).
 
-// Legacy reads can run before the first activity write initializes the schema.
+// Published and discoverable on Playver.
 export function publicEvent(alias: string) {
-  return `COALESCE(to_jsonb(${alias})->>'visibility','public') = 'public'`;
+  return `${alias}."visibility" = 'public'`;
 }
+
+// Accepting NEW Playver registrations (joining, paying, creating or joining a
+// team). Actions on a registration that already exists — paying a team fee,
+// confirming a team member, reading your own event — must not use this; they
+// only check the event isn't cancelled, as before.
 export function registrationOpen(alias: string) {
-  return `(${publicEvent(alias)} AND COALESCE(to_jsonb(${alias})->'activityRegistration'->>'mode','playver') = 'playver' AND ${alias}.status = 'active' AND COALESCE(to_jsonb(${alias})->>'lifecycle','scheduled') NOT IN ('completed','cancelled'))`;
+  return `(${publicEvent(alias)}
+    AND ${alias}."activityRegistration"->>'mode' = 'playver'
+    AND ${alias}.status = 'active'
+    AND ${alias}."lifecycle" <> 'draft')`;
+}
+
+// Lifecycle as reported to organizers and matching services. Only draft /
+// scheduled are stored; cancelled comes from event.status (which drives the
+// refund workflow), ongoing / completed from the dates (compared with NOW()
+// the same way the rest of event.ts does).
+export function lifecycleSql(alias: string) {
+  return `CASE
+    WHEN ${alias}.status = 'cancelled' THEN 'cancelled'
+    WHEN ${alias}."lifecycle" = 'draft' THEN 'draft'
+    WHEN ${alias}."endDateTime" < NOW() THEN 'completed'
+    WHEN ${alias}."startDateTime" <= NOW() THEN 'ongoing'
+    ELSE 'scheduled' END`;
 }

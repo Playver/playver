@@ -1,8 +1,17 @@
 # Activity management API — ActiveCollab 213
 
-The existing organizer form still uses the event server actions. The new controls
-are backend-only pending design approval. Creating through either path always
-starts private. Published events keep their original IDs and URLs.
+The new controls are backend-only pending design approval, exposed through
+`/api/activities`. Activities created through that API start **private** and
+**draft**. The existing organizer form has no publish control yet, so events it
+creates stay public, scheduled and on Playver registration, exactly as before;
+that switches to private-by-default when the redesigned form ships its publish
+toggle. Existing events stayed public. Published events keep their IDs and URLs.
+
+Who can see a private activity: active members of its organization (any role;
+editing still needs MANAGE_EVENTS), super admins, and anyone already registered
+for it (individually, as a team captain or team member). Everyone else gets a
+404, and it never appears in browsing, search, organization pages or athlete
+profiles. Reminder emails still go to registered people whatever the visibility.
 
 ## Staging walkthrough
 
@@ -46,9 +55,11 @@ await activities("PATCH", {visibility:"private"}, id);
 
 Staging additionally restricts public discovery to demo and own-organization
 events. Use the direct link to test public access across organizations. The old
-form may still show signup controls. Only public Playver activities accept new
-Playver signups, subject to the existing capacity, payment and date restrictions.
-Verify existing registrations and payments remain after unpublishing.
+form may still show signup controls. Only public, non-draft Playver activities
+accept new Playver signups, subject to the existing capacity, payment and date
+restrictions. After unpublishing, registered players keep access to the event,
+their registration and their payments; captains can still pay team fees and
+confirm members of an existing team.
 
 ## Contract
 
@@ -61,26 +72,48 @@ Verify existing registrations and payments remain after unpublishing.
   unchanged. Profile merges by key. Use null for unknown estimates or to clear
   a profile field. Arrays replace the previous selections. Registration replaces
   the entire setting. Send JSON from the same origin.
+- Once an activity has registrations (any participant or active team), PATCH
+  refuses (409) date changes — use the organizer's Postpone action, which
+  notifies participants — and switching registration away from Playver.
+- Date-times are local wall-clock values like the existing form sends
+  (`2027-03-01T10:00`). Values with `Z` or an offset are rejected (400),
+  because the columns have no time zone and the offset would be dropped.
 - Registration accepts none, external with an HTTP(S) URL, or playver.
   For Playver creation, registrationMode is individual or team, with optional
   capacity and team-only maxPlayersPerTeam. Existing forms retain Playver and
   scheduled defaults. Use the existing event editor for pricing, categories and teams.
-- Lifecycle accepts draft, scheduled, ongoing and completed. Use the existing
-  cancelEvent action for cancelled so refunds and notifications still run.
-  Legacy records without explicit lifecycle derive it from dates and cancellation.
+- Lifecycle accepts draft and scheduled. Responses report draft, scheduled,
+  ongoing, completed or cancelled: ongoing and completed are derived from the
+  dates, cancelled from the event's status. Cancel through the existing
+  cancelEvent action so refunds and notifications still run. Draft activities
+  never accept new Playver registrations.
 - See src/lib/activity.ts for exact types, age bands and allowed values.
   Never send participant identities. Travel requirements and overnight stays are optional.
-- 400 malformed data, 401 signed out, 403 insufficient permission or cross-origin
-  write, 404 unavailable activity or incompatible schedule/status, 415 non-JSON write.
+- 400 malformed data or end before start, 401 signed out, 403 insufficient
+  permission or cross-origin write, 404 activity not in your active
+  organization, 409 change not allowed (registrations exist, or lifecycle change
+  on a cancelled activity), 415 non-JSON write.
 
 ## Storage and matching
 
-The first authorized activity API read or event write initializes the schema using
-the deployment's DATABASE_URL. The database role needs ALTER, CREATE and TRIGGER
-privileges. No reset, reseed or separate production connection is required.
-Existing events start public with Playver registration. The change queue records
-IDs and change kinds in the same transaction. A future worker should claim
-unprocessed activity_changes rows and call readMatchingActivity with a policy
-checking both organization consent and campaign eligibility before using any data.
-Private activities are eligible under the same policy. No worker or matching
-algorithm is enabled here. Keep processed_at null until a change has been handled.
+Schema lives in `scripts/migrate-activity.sql`, run by
+`scripts/migrate-activity.mjs` (DATABASE_URL only) and by
+`npm run db:migrate:staging`. The app does **not** create these columns lazily:
+the migration must run on a database before code that reads them deploys there.
+Production gets the same SQL applied deliberately at release time, with approval.
+It is idempotent and runs in one transaction under an advisory lock.
+
+Columns on `event`: `visibility` (public | private; existing rows public, new
+rows default private), `lifecycle` (draft | scheduled), `activityProfile`
+(jsonb, aggregate audience data only), `activityRegistration` (jsonb, none |
+external + url | playver; existing rows playver).
+
+Change log: an AFTER INSERT/UPDATE trigger on `event` writes one
+`activity_change` row (eventId, organizationId, kind = created | updated |
+status | visibility) per write of an organization-owned event, in the same
+transaction, so a rolled-back write logs nothing. A future worker should claim
+rows where `processedAt` IS NULL (partial index provided) and call
+`readMatchingActivity` (src/lib/activity-db.ts) with a policy checking both
+organization consent and campaign eligibility before using any data. Private
+activities are eligible under the same policy. No worker, service credential or
+matching algorithm exists yet; those come with the matching work.
