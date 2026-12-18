@@ -22,7 +22,9 @@
 // money-movement code.
 
 import { registrationOpen } from "@/lib/activity-schema";
-import { settingsSchema } from "@/lib/activity";
+import { formSettingsSchema, settingsSchema, type ActivityFormSettings, type ActivityProfile, type ActivityRegistration } from "@/lib/activity";
+import { datesChanged, getEventSignupRecipients, notifyEventRescheduled, validateReschedule, type RescheduleError } from "@/lib/event-reschedule";
+import { hasRegistrationsSql } from "@/lib/activity-queries";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import type { PoolClient } from "@neondatabase/serverless";
@@ -32,7 +34,7 @@ import { applyRefundFees, getRefundFeeStatus, notifyAdminsOfRefundFlag } from "@
 import { auth } from "@/lib/auth";
 import { eventVisibilitySql, getEventViewer, mayReadActivity } from "@/lib/event-visibility";
 import { pool, withTransaction } from "@/lib/db";
-import { sendEventJoinedEmail, sendNewParticipantEmail, sendEventFullEmail, sendPaymentReceiptEmail, sendEventCancelledEmail, sendEventPostponedEmail } from "@/lib/emails";
+import { sendEventJoinedEmail, sendNewParticipantEmail, sendEventFullEmail, sendPaymentReceiptEmail, sendEventCancelledEmail } from "@/lib/emails";
 import { resend, FROM, layout, ctaButton, BASE_URL } from "@/lib/emails/_shared";
 import { ensureTournamentTables } from "@/lib/tournament-tables";
 import { requireOrganizationPermission } from "./organization";
@@ -210,7 +212,7 @@ async function authorizeEventManagement(
 }
 
 export async function createEvent(data: {
-  activity?: import("zod").input<typeof settingsSchema>;
+  activity?: ActivityFormSettings;
   title: string;
   sport: string;
   eventType: string;
@@ -264,15 +266,17 @@ export async function createEvent(data: {
   const galleryUrls = galleryItems.map(i => i.url);
   const agendaItems = data.agendaItems ?? [];
 
-  // Two callers. The activities API (src/app/api/activities) passes
-  // `activity`: those start private, with the lifecycle and registration
-  // method it chose. The existing organizer form doesn't, and has no publish
-  // control yet — so its events keep today's behaviour (public, scheduled,
-  // Playver registration) until the redesigned form ships a publish toggle.
-  const visibility = data.activity ? "private" : "public";
-  const settings = settingsSchema.parse(data.activity ?? {
-    registration: { mode: "playver" }, lifecycle: "scheduled",
-  });
+  // Callers that send `activity` (the organizer form and the activities API)
+  // get its settings, private unless published. A caller that sends none gets
+  // the pre-activity behaviour: public, scheduled, Playver registration.
+  const settings = data.activity
+    ? formSettingsSchema.parse(data.activity)
+    : { ...settingsSchema.parse({ registration: { mode: "playver" }, lifecycle: "scheduled" }), visibility: "public" as const };
+  const visibility = settings.visibility;
+  // Registration details only apply to Playver registration.
+  if (settings.registration.mode !== "playver") {
+    data = { ...data, price: 0, customFormEnabled: false, formFields: [], categories: [], pricingTiers: [] };
+  }
   const id = crypto.randomUUID();
   await pool.query(
     `INSERT INTO "event" (
@@ -1115,7 +1119,12 @@ export async function leaveEvent(eventId: string): Promise<{ error?: string }> {
   }
 }
 
+// Error codes the edit form translates. Validation problems come back as a
+// value (not a throw) so the organizer sees exactly what to fix.
+export type UpdateEventError = RescheduleError | "registration_locked";
+
 export async function updateEvent(eventId: string, data: {
+  activity?: ActivityFormSettings;
   title: string;
   sport: string;
   eventType: string;
@@ -1156,7 +1165,7 @@ export async function updateEvent(eventId: string, data: {
     price: number;
     sortOrder: number;
   }>;
-}) {
+}): Promise<{ error?: UpdateEventError }> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) throw new Error("Unauthorized");
 
@@ -1165,6 +1174,40 @@ export async function updateEvent(eventId: string, data: {
 
   const authResult = await authorizeEventManagement(eventId, session.user.id);
   if ("error" in authResult) throw new Error(authResult.error);
+
+  const currentRes = await pool.query(
+    `SELECT e."startDateTime", e."endDateTime", e.status,
+            e."activityRegistration"->>'mode' AS "registrationMethod",
+            ${hasRegistrationsSql("e")} AS "hasRegistrations"
+     FROM "event" e WHERE e.id = $1`,
+    [eventId]
+  );
+  const current = currentRes.rows[0];
+  if (!current) throw new Error("Event not found");
+
+  // Changing the dates in the edit form is a reschedule: same rules the old
+  // Postpone action had, and everyone signed up is emailed afterwards.
+  const rescheduled = datesChanged(current, data);
+  if (rescheduled) {
+    const problem = validateReschedule(current.status, data.startDateTime, data.endDateTime, current.startDateTime);
+    if (problem) return { error: problem };
+  }
+
+  const settings = data.activity ? formSettingsSchema.parse(data.activity) : null;
+  if (settings) {
+    // Moving people who already signed up (and maybe paid) off Playver
+    // registration would strand their registrations.
+    if (
+      current.hasRegistrations &&
+      current.registrationMethod === "playver" &&
+      settings.registration.mode !== "playver"
+    ) {
+      return { error: "registration_locked" };
+    }
+    if (settings.registration.mode !== "playver") {
+      data = { ...data, price: 0, customFormEnabled: false, formFields: [], categories: [], pricingTiers: [] };
+    }
+  }
 
   const galleryItems = data.galleryItems ?? [];
   const galleryUrls = galleryItems.map(i => i.url);
@@ -1179,6 +1222,10 @@ export async function updateEvent(eventId: string, data: {
       description=$13, rules=$14, "customFormEnabled"=$15, price=$16,
       "agendaItems"=$17::jsonb,
       "hasCompetitionSchedule"=$18, "recurrenceRule"=$19::jsonb,
+      visibility=COALESCE($21, visibility),
+      lifecycle=COALESCE($22, lifecycle),
+      "activityProfile"=COALESCE($23::jsonb, "activityProfile"),
+      "activityRegistration"=COALESCE($24::jsonb, "activityRegistration"),
       "updatedAt"=NOW()
     WHERE id=$20`,
     [
@@ -1192,8 +1239,25 @@ export async function updateEvent(eventId: string, data: {
       data.hasCompetitionSchedule ?? false,
       data.recurrenceRule ? JSON.stringify(data.recurrenceRule) : null,
       eventId,
+      settings?.visibility ?? null,
+      settings?.lifecycle ?? null,
+      settings ? JSON.stringify(settings.profile) : null,
+      settings ? JSON.stringify(settings.registration) : null,
     ]
   );
+
+  if (rescheduled) {
+    await notifyEventRescheduled({
+      id: eventId,
+      title: data.title,
+      sport: data.sport,
+      location: data.location,
+      registrationMode: data.registrationMode,
+      oldStartDateTime: current.startDateTime,
+      newStartDateTime: data.startDateTime,
+      newEndDateTime: data.endDateTime,
+    });
+  }
 
   await pool.query(`DELETE FROM "event_form_field" WHERE "eventId" = $1`, [eventId]);
   if (data.customFormEnabled && data.formFields?.length) {
@@ -1235,35 +1299,9 @@ export async function updateEvent(eventId: string, data: {
   }
 
   revalidatePath("/", "layout");
+  return {};
 }
 
-async function getEventSignupRecipients(
-  eventId: string,
-  isTournament: boolean
-): Promise<{ userId: string; name: string | null; email: string }[]> {
-  if (isTournament) {
-    const result = await pool.query(
-      `SELECT DISTINCT u.id as "userId", u.name, u.email FROM (
-         SELECT "captainId" as "userId" FROM "tournament_team" WHERE "tournamentId" = $1
-         UNION
-         SELECT ttm."userId" FROM "tournament_team_member" ttm
-         JOIN "tournament_team" tt ON tt.id = ttm."teamId"
-         WHERE tt."tournamentId" = $1
-       ) participants
-       JOIN "user" u ON u.id = participants."userId"
-       WHERE u.email IS NOT NULL`,
-      [eventId]
-    );
-    return result.rows;
-  }
-  const result = await pool.query(
-    `SELECT DISTINCT u.id as "userId", u.name, u.email FROM "event_participant" ep
-     JOIN "user" u ON u.id = ep."userId"
-     WHERE ep."eventId" = $1 AND u.email IS NOT NULL`,
-    [eventId]
-  );
-  return result.rows;
-}
 
 async function notifyAdminsOfRefundIssues(
   eventTitle: string,
@@ -1714,6 +1752,8 @@ export async function refundEventParticipant(eventId: string, userId: string): P
   return {};
 }
 
+// No longer offered in the UI (organizers change dates in the edit form,
+// which reschedules the same way). Kept for any caller still holding it.
 export async function postponeEvent(
   eventId: string,
   newStartDateTime: string,
@@ -1726,31 +1766,29 @@ export async function postponeEvent(
     const authResult = await authorizeEventManagement(eventId, session.user.id);
     if ("error" in authResult) return { error: authResult.error };
 
-    if (new Date(newEndDateTime) <= new Date(newStartDateTime)) return { error: "End date must be after start date" };
-    if (new Date(newStartDateTime) < new Date()) return { error: "New date must be in the future" };
+    const statusRes = await pool.query(`SELECT status FROM "event" WHERE id = $1`, [eventId]);
+    const problem = validateReschedule(statusRes.rows[0]?.status ?? "active", newStartDateTime, newEndDateTime);
+    if (problem === "end_before_start") return { error: "End date must be after start date" };
+    if (problem === "start_in_past") return { error: "New date must be in the future" };
+    if (problem === "cancelled") return { error: "Event is cancelled and can't be rescheduled" };
 
     const eventRow = authResult.event;
-    const oldStartDateTime = new Date(eventRow.startDateTime).toISOString();
-
     const flip = await pool.query(
       `UPDATE "event" SET "startDateTime" = $2, "endDateTime" = $3, "updatedAt" = NOW() WHERE id = $1 AND status = 'active' RETURNING id`,
       [eventId, newStartDateTime, newEndDateTime]
     );
     if (flip.rowCount === 0) return { error: "Event is cancelled and can't be rescheduled" };
 
-    const isTournament = isTeamEvent(eventRow);
-    const recipients = await getEventSignupRecipients(eventId, isTournament);
-    for (const recipient of recipients) {
-      sendEventPostponedEmail(recipient.email, {
-        userName: recipient.name ?? "Athlete",
-        eventTitle: eventRow.title,
-        sport: eventRow.sport,
-        location: eventRow.location,
-        oldStartDateTime,
-        newStartDateTime: new Date(newStartDateTime).toISOString(),
-        eventId,
-      }).catch(() => {});
-    }
+    await notifyEventRescheduled({
+      id: eventId,
+      title: eventRow.title,
+      sport: eventRow.sport,
+      location: eventRow.location,
+      registrationMode: eventRow.registrationMode,
+      oldStartDateTime: eventRow.startDateTime,
+      newStartDateTime,
+      newEndDateTime,
+    });
 
     revalidatePath(`/events/${eventId}`);
     revalidatePath("/events");
@@ -1760,6 +1798,51 @@ export async function postponeEvent(
     console.error("[postponeEvent]", e);
     return { error: e instanceof Error ? e.message : "Unknown error" };
   }
+}
+
+// Publish / unpublish from the organizer's event page. Same permission as
+// editing the event.
+export async function setEventVisibility(
+  eventId: string,
+  visibility: "public" | "private"
+): Promise<{ error?: string }> {
+  if (visibility !== "public" && visibility !== "private") return { error: "Invalid visibility" };
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return { error: "Unauthorized" };
+  const authResult = await authorizeEventManagement(eventId, session.user.id);
+  if ("error" in authResult) return { error: authResult.error };
+  await pool.query(
+    `UPDATE "event" SET visibility = $2, "updatedAt" = NOW() WHERE id = $1`,
+    [eventId, visibility]
+  );
+  revalidatePath(`/events/${eventId}`);
+  revalidatePath(`/organizer/events/${eventId}`);
+  revalidatePath("/organizer/events");
+  revalidatePath("/events");
+  return {};
+}
+
+// The activity settings for the edit form. The audience profile is never
+// sent to public pages (serializeEvent strips it), so it's loaded separately
+// and only for people who can manage the event.
+export async function getEventActivitySettings(eventId: string): Promise<{
+  visibility: "public" | "private";
+  lifecycle: "draft" | "scheduled";
+  profile: ActivityProfile;
+  registration: ActivityRegistration;
+  hasRegistrations: boolean;
+} | null> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return null;
+  const authResult = await authorizeEventManagement(eventId, session.user.id);
+  if ("error" in authResult) return null;
+  const res = await pool.query(
+    `SELECT e.visibility, e.lifecycle, e."activityProfile" AS profile,
+            e."activityRegistration" AS registration, ${hasRegistrationsSql("e")} AS "hasRegistrations"
+     FROM "event" e WHERE e.id = $1`,
+    [eventId]
+  );
+  return res.rows[0] ?? null;
 }
 
 export async function getEventFormFields(eventId: string): Promise<FormField[]> {

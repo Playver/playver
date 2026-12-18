@@ -13,7 +13,21 @@ import Image from "next/image";
 import { useRouter } from "@/i18n/routing";
 import { createEvent, updateEvent } from "@/app/actions/event";
 import { useUploadThing } from "@/lib/uploadthing";
-import type { FormFieldType, EventItem, FormField, GalleryItem, AgendaItem, EventCategory, EventPricingTier, RecurrenceRule } from "@/app/actions/event";
+import type { FormFieldType, EventItem, FormField, GalleryItem, AgendaItem, EventCategory, EventPricingTier, RecurrenceRule, UpdateEventError } from "@/app/actions/event";
+import type { ActivityProfile, ActivityRegistration } from "@/lib/activity";
+import {
+  ACTIVITY_TYPES, FORMATS, AudienceFields, RegistrationMethodPicker, VisibilityPicker,
+  draftToProfile, profileToDraft, type ProfileDraft, type RegistrationMethod,
+} from "@/components/events/ActivityFields";
+
+// Activity settings of an event being edited (getEventActivitySettings).
+export type InitialActivity = {
+  visibility: "public" | "private";
+  lifecycle: "draft" | "scheduled";
+  profile: ActivityProfile;
+  registration: ActivityRegistration;
+  hasRegistrations: boolean;
+};
 
 function splitDateTime(iso: string) {
   const d = new Date(iso);
@@ -72,7 +86,6 @@ function TimeSelect({
 }
 
 const SPORTS = ["Soccer","Basketball","Volleyball","Pickleball","Tennis","Hockey","Baseball","Cricket","Rugby","Other"];
-const EVENT_TYPES = ["League","Tournament","Pickup Game","Training / Practice","Activity","Tryouts","Camps","Community","Galas"];
 const FIELD_TYPES: { value: FormFieldType; labelKey: string }[] = [
   { value: "text",     labelKey: "customFormTypeText" },
   { value: "number",   labelKey: "customFormTypeNumber" },
@@ -563,8 +576,10 @@ export default function CreateEventForm({
   initialFormFields,
   initialCategories,
   initialPricingTiers,
+  initialActivity,
   eventId,
 }: {
+  initialActivity?: InitialActivity | null;
   onSuccess?: () => void;
   onCancel?: () => void;
   initialData?: EventItem;
@@ -604,6 +619,24 @@ export default function CreateEventForm({
   const [description, setDescription] = useState(initialData?.description ?? "");
   const [rules, setRules]             = useState(initialData?.rules ?? "");
   const [error, setError]             = useState("");
+
+  // Activity settings (ActiveCollab 213). New activities start private; an
+  // event edited without stored settings (shouldn't happen after the
+  // migration) falls back to what it was before: public, Playver.
+  const [profileDraft, setProfileDraft] = useState<ProfileDraft>(profileToDraft(initialActivity?.profile));
+  const [visibility, setVisibility] = useState<"public" | "private">(
+    initialActivity?.visibility ?? (isEditMode ? "public" : "private")
+  );
+  const [registrationMethod, setRegistrationMethod] = useState<RegistrationMethod>(
+    initialActivity?.registration.mode ?? "playver"
+  );
+  const [externalUrl, setExternalUrl] = useState(
+    initialActivity?.registration.mode === "external" ? initialActivity.registration.url : ""
+  );
+  const registrationLocked = Boolean(initialActivity?.hasRegistrations && initialActivity.registration.mode === "playver");
+  const usesPlayver = registrationMethod === "playver";
+  const isDraft = initialActivity?.lifecycle === "draft" || (!isEditMode);
+  const legacyEventType = eventType && !ACTIVITY_TYPES.some(a => a.value === eventType) ? eventType : null;
 
   // Pricing
   const [isPaid, setIsPaid]           = useState((initialData?.price ?? 0) > 0);
@@ -780,8 +813,12 @@ export default function CreateEventForm({
     setPricingTiers(prev => prev.filter(tr => tr.id !== id));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent, lifecycle: "draft" | "scheduled" = "scheduled") {
     e.preventDefault();
+    if (registrationMethod === "external" && !/^https?:\/\/\S+\.\S+/i.test(externalUrl.trim())) {
+      setError(t("externalUrlRequired"));
+      return;
+    }
     if (!title || !sport || !eventType || !location || !startDate || !startTime || !endDate || !endTime) {
       setError(t("requiredFields"));
       return;
@@ -794,11 +831,11 @@ export default function CreateEventForm({
       setError(t("endBeforeStart"));
       return;
     }
-    if (isPaid && (!priceAmount || parseFloat(priceAmount) <= 0)) {
+    if (usesPlayver && isPaid && (!priceAmount || parseFloat(priceAmount) <= 0)) {
       setError(t("priceRequired"));
       return;
     }
-    if (customFormEnabled) {
+    if (usesPlayver && customFormEnabled) {
       const hasEmptyLabel = formFields.some(f => !f.label.trim());
       if (hasEmptyLabel) { setError(t("customFormNoLabel")); return; }
       for (const f of formFields) {
@@ -838,7 +875,17 @@ export default function CreateEventForm({
 
     const allGalleryItems: GalleryItem[] = [...existingGalleryItems, ...newGalleryItems];
 
+    const registration: ActivityRegistration =
+      registrationMethod === "external" ? { mode: "external", url: externalUrl.trim() }
+      : registrationMethod === "none" ? { mode: "none" }
+      : { mode: "playver" };
     const eventData = {
+      activity: {
+        visibility,
+        lifecycle,
+        registration,
+        profile: draftToProfile(profileDraft, location),
+      },
       title, sport: sport === "Other" ? customSport.trim() : sport, eventType, location,
       startDateTime: `${startDate}T${startTime}`,
       endDateTime: `${endDate}T${endTime}`,
@@ -896,7 +943,11 @@ export default function CreateEventForm({
     startTransition(async () => {
       try {
         if (isEditMode && eventId) {
-          await updateEvent(eventId, eventData);
+          const result = await updateEvent(eventId, eventData);
+          if (result?.error) {
+            setError(t(`editError_${result.error}` as `editError_${UpdateEventError}`));
+            return;
+          }
           if (onSuccess) {
             onSuccess();
           } else {
@@ -939,7 +990,27 @@ export default function CreateEventForm({
           <Field label={t("eventTypeLabel")} required>
             <select value={eventType} onChange={e => setEventType(e.target.value)} className={inputClass}>
               <option value="">{t("selectType")}</option>
-              {EVENT_TYPES.map(et => <option key={et}>{et}</option>)}
+              {ACTIVITY_TYPES.map(at => <option key={at.value} value={at.value}>{t(at.key)}</option>)}
+              {legacyEventType && <option value={legacyEventType}>{legacyEventType}</option>}
+            </select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Field label={t("competitionLevelLabel")}>
+            <input
+              type="text" value={profileDraft.competitionLevel}
+              onChange={e => setProfileDraft({ ...profileDraft, competitionLevel: e.target.value })}
+              placeholder={t("competitionLevelPlaceholder")} className={inputClass}
+            />
+          </Field>
+          <Field label={t("formatLabel")}>
+            <select
+              value={profileDraft.format}
+              onChange={e => setProfileDraft({ ...profileDraft, format: e.target.value })}
+              className={inputClass}
+            >
+              <option value="">{t("unknown")}</option>
+              {FORMATS.map(f => <option key={f} value={f}>{t(`format_${f.replace("-", "_")}`)}</option>)}
             </select>
           </Field>
         </div>
@@ -954,6 +1025,17 @@ export default function CreateEventForm({
         <Field label={t("locationLabel")} required>
           <input type="text" value={location} onChange={e => setLocation(e.target.value)} placeholder={t("locationPlaceholder")} className={inputClass} />
         </Field>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Field label={t("cityLabel")}>
+            <input type="text" value={profileDraft.city} onChange={e => setProfileDraft({ ...profileDraft, city: e.target.value })} className={inputClass} />
+          </Field>
+          <Field label={t("provinceLabel")}>
+            <input type="text" value={profileDraft.province} onChange={e => setProfileDraft({ ...profileDraft, province: e.target.value })} className={inputClass} />
+          </Field>
+          <Field label={t("countryLabel")}>
+            <input type="text" value={profileDraft.country} onChange={e => setProfileDraft({ ...profileDraft, country: e.target.value })} className={inputClass} />
+          </Field>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label={t("startDateLabel")} required>
             <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass} />
@@ -975,6 +1057,11 @@ export default function CreateEventForm({
             />
           </Field>
         </div>
+      </Section>
+
+      {/* Audience — aggregate estimates only, all optional (unknown stays unknown) */}
+      <Section title={t("sectionAudience")}>
+        <AudienceFields draft={profileDraft} onChange={setProfileDraft} inputClass={inputClass} t={t} />
       </Section>
 
       {/* Cover Image */}
@@ -1084,6 +1171,16 @@ export default function CreateEventForm({
 
       {/* Registration */}
       <Section title={t("sectionRegistration")}>
+        <RegistrationMethodPicker
+          value={registrationMethod}
+          onChange={setRegistrationMethod}
+          externalUrl={externalUrl}
+          onExternalUrlChange={setExternalUrl}
+          locked={registrationLocked}
+          inputClass={inputClass}
+          t={t}
+        />
+        {usesPlayver && (<>
         <Field label={t("registrationModeLabel")}>
           <div className="flex gap-3">
             {(["individual","team"] as const).map(mode => (
@@ -1254,12 +1351,14 @@ export default function CreateEventForm({
             </button>
           </div>
         )}
+        </>)}
       </Section>
 
       {/* Categories — divisions for team events (e.g. tournament pools) or
           age-tiered session slots for individual events (e.g. a karate
           class's two time slots). Optional: zero categories means this
           event behaves exactly as before. */}
+      {usesPlayver && (
       <Section title={t("sectionCategories")}>
         <p className="text-xs text-zinc-400 -mt-2">{t("sectionCategoriesHint")}</p>
         <div className="flex flex-col gap-3">
@@ -1288,12 +1387,13 @@ export default function CreateEventForm({
           </button>
         </div>
       </Section>
+      )}
 
       {/* Pricing tiers — resident/non-resident-style price variants a
           registrant picks regardless of category. Only relevant for paid
           events; a category's own price override (above) always wins over
           a tier if both are set on the same registration. */}
-      {isPaid && (
+      {usesPlayver && isPaid && (
         <Section title={t("sectionPricingTiers")}>
           <p className="text-xs text-zinc-400 -mt-2">{t("sectionPricingTiersHint")}</p>
           <div className="flex flex-col gap-3">
@@ -1371,6 +1471,11 @@ export default function CreateEventForm({
         </Field>
       </Section>
 
+      {/* Publication */}
+      <Section title={t("sectionPublication")}>
+        <VisibilityPicker value={visibility} onChange={setVisibility} t={t} />
+      </Section>
+
       {/* Upload status */}
       {(uploadingCover || uploadingGallery) && (
         <p className="text-sm text-zinc-500 font-medium text-center">
@@ -1388,12 +1493,21 @@ export default function CreateEventForm({
           {t("cancel")}
         </button>
         <button
+          type="button" disabled={busy}
+          onClick={e => handleSubmit(e, "draft")}
+          className="px-5 py-3 text-sm font-semibold text-zinc-700 border border-zinc-200 rounded-lg hover:bg-zinc-50 disabled:opacity-60 transition-colors"
+        >
+          {t("saveAsDraft")}
+        </button>
+        <button
           type="submit" disabled={busy}
           className="flex-1 py-3 text-sm font-semibold text-white rounded-lg bg-[#e21d12] hover:bg-[#d41810] disabled:opacity-60 transition-colors shadow-sm"
         >
           {busy
             ? (isEditMode ? t("saving") : t("creating"))
-            : (isEditMode ? t("saveChanges") : t("submit"))
+            : isDraft
+              ? (visibility === "public" ? t("submitPublish") : t("submitSchedule"))
+              : t("saveChanges")
           }
         </button>
       </div>

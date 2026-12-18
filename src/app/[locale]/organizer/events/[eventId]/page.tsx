@@ -1,11 +1,13 @@
 // Organizer-console event management page for one event: edit form +
-// cancel/postpone. Only reachable for org-owned events with MANAGE_EVENTS —
+// publish/unpublish + cancel. Only reachable for org-owned events with MANAGE_EVENTS —
 // legacy events are managed from the public /events/[eventId]/edit instead.
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/routing";
 import { ForbiddenError } from "@/lib/organizer-errors";
 import { getOrganizerEventDetail } from "@/app/actions/organizer-events";
+import { getEventActivitySettings } from "@/app/actions/event";
+import EventPublishToggle from "@/components/organizer/EventPublishToggle";
 import OrganizerEventEditForm from "@/components/organizer/OrganizerEventEditForm";
 import EventCancelPostponeButton from "@/components/events/EventCancelPostponeButton";
 
@@ -32,6 +34,7 @@ export default async function OrganizerEventManagePage({
 
   if ("error" in detail) notFound();
   const { event, formFields, categories, pricingTiers } = detail;
+  const activity = await getEventActivitySettings(eventId);
   const isPaid = event.price > 0;
 
   return (
@@ -44,7 +47,7 @@ export default async function OrganizerEventManagePage({
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8 items-start">
         <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6">
           <h2 className="text-lg font-bold text-zinc-900 mb-6">{tCreate("editTitle")}</h2>
-          <OrganizerEventEditForm event={event} formFields={formFields} categories={categories} pricingTiers={pricingTiers} />
+          <OrganizerEventEditForm event={event} formFields={formFields} categories={categories} pricingTiers={pricingTiers} activity={activity} />
         </div>
 
         <aside className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6 flex flex-col gap-4">
@@ -54,13 +57,22 @@ export default async function OrganizerEventManagePage({
             </span>
           )}
 
-          <EventCancelPostponeButton
-            eventId={event.id}
-            eventTitle={event.title}
-            startDateTime={event.startDateTime}
-            endDateTime={event.endDateTime}
-            isPaid={isPaid}
-          />
+          {activity && (
+            <EventPublishToggle
+              eventId={event.id}
+              visibility={activity.visibility}
+              lifecycle={activity.lifecycle}
+              registrationMethod={activity.registration.mode}
+            />
+          )}
+
+          {event.status !== "cancelled" && (
+            <EventCancelPostponeButton
+              eventId={event.id}
+              eventTitle={event.title}
+              isPaid={isPaid}
+            />
+          )}
 
           <div className="border-t border-zinc-100 pt-4 flex flex-col gap-2">
             <Link href={`/events/${event.id}`} className="text-sm font-semibold text-zinc-600 hover:text-[#e21d12] transition-colors">

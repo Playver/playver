@@ -152,6 +152,7 @@ export async function sendEventPostponedEmail(to: string, data: {
   location: string;
   oldStartDateTime: string;
   newStartDateTime: string;
+  newEndDateTime?: string;
   eventId: string;
 }) {
   const html = layout(`
@@ -165,6 +166,7 @@ export async function sendEventPostponedEmail(to: string, data: {
       detail("📍", "Location", data.location),
       detail("📅", "Was scheduled", fmt(data.oldStartDateTime)),
       detail("🆕", "New date", fmt(data.newStartDateTime)),
+      ...(data.newEndDateTime ? [detail("🏁", "Ends", fmt(data.newEndDateTime))] : []),
     )}
 
     <center>${ctaButton(`${BASE_URL}/events/${data.eventId}`, "View event →")}</center>

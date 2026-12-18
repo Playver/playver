@@ -33,6 +33,11 @@ type EventRow = {
   createdAt: Date | string;
   updatedAt: Date | string;
   participantCount: string | number;
+  // Activity settings (scripts/migrate-activity.sql). Not sensitive — the
+  // audience profile (activityProfile) is the part stripped below.
+  visibility?: "public" | "private";
+  lifecycle?: "draft" | "scheduled";
+  activityRegistration?: { mode: "none" } | { mode: "external"; url: string } | { mode: "playver" };
 };
 
 function formatLocalTimestamp(value: Date | string) {

@@ -6,6 +6,7 @@ import { activityPatch, newActivity } from "@/lib/activity";
 import { pool } from "@/lib/db";
 
 import { projection, activityUpdate, hasRegistrationsSql, patchNeedsNoRegistrations } from "@/lib/activity-queries";
+import { datesChanged, notifyEventRescheduled, toLocalMinute, validateReschedule } from "@/lib/event-reschedule";
 
 function error(message: string, status = 400) {
   return Response.json({ error: message }, { status });
@@ -57,7 +58,8 @@ async function handle(request: Request) {
     // Pre-check only to give a precise error; the UPDATE re-checks every
     // condition atomically, so a race can't slip past these rules.
     const existing = await pool.query(
-      `SELECT status, ${hasRegistrationsSql("e")} AS "hasRegistrations"
+      `SELECT status, title, sport, location, "registrationMode", "startDateTime", "endDateTime",
+              ${hasRegistrationsSql("e")} AS "hasRegistrations"
        FROM "event" e WHERE e."organizationId"=$1 AND e.id=$2`,
       [organization.id, id],
     );
@@ -67,13 +69,36 @@ async function handle(request: Request) {
       return error("Cancelled activities keep their cancelled status", 409);
     if (current.hasRegistrations && patchNeedsNoRegistrations(patch))
       return error(
-        "This activity has registrations: change its dates with the organizer's Postpone action, and keep Playver registration",
+        "This activity has registrations: it must keep Playver registration",
         409,
       );
+    // A date change is a reschedule, exactly like editing the dates in the
+    // organizer form: same rules, and everyone signed up is emailed.
+    const rescheduled = datesChanged(current, patch);
+    const newStart = patch.startDateTime ?? toLocalMinute(current.startDateTime);
+    const newEnd = patch.endDateTime ?? toLocalMinute(current.endDateTime);
+    if (rescheduled) {
+      const problem = validateReschedule(current.status, newStart, newEnd, current.startDateTime);
+      if (problem === "cancelled")
+        return error("Cancelled activities can't be rescheduled", 409);
+      if (problem === "start_in_past")
+        return error("The new start must be in the future", 400);
+    }
     const query = activityUpdate(organization.id, id, patch);
     const { rows } = await pool.query(query.text, query.values);
     if (!rows.length)
       return error("Invalid schedule: the end must not be before the start", 400);
+    if (rescheduled)
+      await notifyEventRescheduled({
+        id,
+        title: rows[0].title,
+        sport: rows[0].sport,
+        location: rows[0].location,
+        registrationMode: rows[0].registrationMode,
+        oldStartDateTime: current.startDateTime,
+        newStartDateTime: newStart,
+        newEndDateTime: newEnd,
+      });
     revalidatePath("/events");
     revalidatePath("/organizer/events");
     revalidatePath("/events/" + id);

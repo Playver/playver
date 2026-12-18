@@ -9,7 +9,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import CreateEventForm from "@/components/events/CreateEventForm";
 import { auth } from "@/lib/auth";
-import { getEventById, getEventFormFields, getEventCategories, getEventPricingTiers } from "@/app/actions/event";
+import { getEventById, getEventFormFields, getEventCategories, getEventPricingTiers, getEventActivitySettings } from "@/app/actions/event";
 import { getUserRole } from "@/app/actions/admin";
 
 export default async function EditEventPage({
@@ -33,10 +33,11 @@ export default async function EditEventPage({
   if (!event) notFound();
   if (event.organizerId !== session.user.id && userRole !== "super_admin") notFound();
 
-  const [formFields, categories, pricingTiers] = await Promise.all([
+  const [formFields, categories, pricingTiers, activity] = await Promise.all([
     event.customFormEnabled ? getEventFormFields(eventId) : Promise.resolve([]),
     getEventCategories(eventId),
     getEventPricingTiers(eventId),
+    getEventActivitySettings(eventId),
   ]);
 
   return (
@@ -55,6 +56,7 @@ export default async function EditEventPage({
             initialFormFields={formFields}
             initialCategories={categories}
             initialPricingTiers={pricingTiers}
+            initialActivity={activity}
             eventId={eventId}
           />
         </div>
