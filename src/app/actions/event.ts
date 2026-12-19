@@ -483,7 +483,11 @@ export async function getEventById(eventId: string) {
      GROUP BY e.id, u.name, o.name, o.slug, o."logoUrl"`,
     [eventId]
   );
-  return result.rows[0] ? serializeEvent(result.rows[0]) : null;
+  const row = result.rows[0];
+  if (!row) return null;
+  // The organizer's optional details and audience estimates, shown on the
+  // event page (aggregate only). List queries still strip them.
+  return { ...serializeEvent(row), activityDetails: (row.activityProfile ?? null) as ActivityProfile | null };
 }
 
 export async function getMyEvents() {
@@ -1815,6 +1819,29 @@ export async function setEventVisibility(
     `UPDATE "event" SET visibility = $2, "updatedAt" = NOW() WHERE id = $1`,
     [eventId, visibility]
   );
+  revalidatePath(`/events/${eventId}`);
+  revalidatePath(`/organizer/events/${eventId}`);
+  revalidatePath("/organizer/events");
+  revalidatePath("/events");
+  return {};
+}
+
+// Draft vs ready, from the organizer page. Moving back to draft only closes
+// new sign-ups; people already registered keep their registration.
+export async function setEventLifecycle(
+  eventId: string,
+  lifecycle: "draft" | "scheduled"
+): Promise<{ error?: string }> {
+  if (lifecycle !== "draft" && lifecycle !== "scheduled") return { error: "Invalid status" };
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return { error: "Unauthorized" };
+  const authResult = await authorizeEventManagement(eventId, session.user.id);
+  if ("error" in authResult) return { error: authResult.error };
+  const res = await pool.query(
+    `UPDATE "event" SET lifecycle = $2, "updatedAt" = NOW() WHERE id = $1 AND status <> 'cancelled'`,
+    [eventId, lifecycle]
+  );
+  if (res.rowCount === 0) return { error: "This event is cancelled." };
   revalidatePath(`/events/${eventId}`);
   revalidatePath(`/organizer/events/${eventId}`);
   revalidatePath("/organizer/events");

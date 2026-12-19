@@ -445,7 +445,8 @@
     "maxPlayersPerTeam": "Jusqu'à {max} joueurs par équipe",
     "registerExternally": "S'inscrire sur le site de l'organisateur",
     "noOnlineRegistration": "Aucune inscription en ligne pour cette activité.",
-    "registrationNotOpenYet": "Les inscriptions ne sont pas encore ouvertes."
+    "registrationNotOpenYet": "Les inscriptions ne sont pas encore ouvertes.",
+    "aboutActivity": "À propos de cette activité"
   },
   "EventCancelPostpone": {
     "buttonLabel": "Annuler l'événement",
@@ -740,7 +741,7 @@
     "provinceLabel": "Province / État",
     "countryLabel": "Pays",
     "sectionAudience": "Public",
-    "audienceHint": "Estimations facultatives pour l'ensemble de l'activité. Laissez vide ce que vous ne savez pas. N'inscrivez jamais de noms ni de renseignements personnels.",
+    "audienceHint": "Estimations facultatives pour l'ensemble de l'activité, affichées sur la page de l'événement. Laissez vide ce que vous ne savez pas. N'inscrivez jamais de noms ni de renseignements personnels.",
     "unknownPlaceholder": "Inconnu",
     "audienceParticipants": "Participants estimés",
     "audienceSpectators": "Spectateurs estimés",
@@ -777,14 +778,30 @@
     "visibility_private": "Privée",
     "visibility_private_hint": "Visible seulement par votre organisation. Ni listée ni trouvable sur Playver.",
     "visibility_public": "Publique",
-    "visibility_public_hint": "Listée et trouvable sur Playver.",
+    "visibility_public_hint": "Listée sur Playver. Tout le monde peut la trouver.",
     "saveAsDraft": "Enregistrer comme brouillon",
     "submitPublish": "Publier l'activité",
     "submitSchedule": "Enregistrer l'activité",
     "editError_cancelled": "Cet événement est annulé : ses dates ne peuvent pas être modifiées.",
     "editError_end_before_start": "La fin doit être après le début.",
     "editError_start_in_past": "La nouvelle date de début doit être dans le futur.",
-    "editError_registration_locked": "Des personnes se sont déjà inscrites via Playver : l'inscription ne peut pas quitter Playver."
+    "editError_registration_locked": "Des personnes se sont déjà inscrites via Playver : l'inscription ne peut pas quitter Playver.",
+    "visibilityQuestion": "Qui peut voir cette activité?",
+    "statusQuestion": "Est-elle prête?",
+    "status_scheduled": "Prête",
+    "status_scheduled_hint": "Les détails sont confirmés. Si elle est publique, on peut la trouver et s'inscrire.",
+    "status_draft": "Brouillon",
+    "status_draft_hint": "En préparation. Personne ne peut encore s'inscrire.",
+    "publicationSummary_public_scheduled": "Publique et prête : tout le monde peut trouver cette activité sur Playver et s'inscrire.",
+    "publicationSummary_public_draft": "Brouillon public : l'activité est visible sur Playver, mais les inscriptions restent fermées jusqu'à ce que vous la marquiez prête.",
+    "publicationSummary_private_scheduled": "Privée : seule votre organisation voit cette activité. Publiez-la quand vous voulez qu'elle soit listée sur Playver.",
+    "publicationSummary_private_draft": "Brouillon privé : seule votre organisation voit cette activité, et les inscriptions sont fermées.",
+    "sectionActivityDetails": "Détails de l'activité",
+    "sectionActivityDetailsHint": "Facultatif. Affiché sur la page de l'événement.",
+    "addActivityDetails": "Ajouter des détails (niveau, format, ville)",
+    "addAudience": "Ajouter des informations sur le public",
+    "optionalRemove": "Retirer",
+    "placeLabel": "Lieu"
   },
   "DashboardProfile": {
     "eyebrow": "Profil",
@@ -1581,7 +1598,13 @@
     "activityDraftHint": "C'est un brouillon : les inscriptions ne sont pas encore ouvertes.",
     "activitySaving": "Enregistrement…",
     "activityPublish": "Publier",
-    "activityUnpublish": "Retirer (rendre privée)"
+    "activityUnpublish": "Retirer (rendre privée)",
+    "activityVisibilityLabel": "Qui peut la voir",
+    "activityStatusLabel": "Statut",
+    "activityBadgeReady": "Prête",
+    "activityReadyHint": "Les détails sont confirmés. Les inscriptions sont ouvertes si l'activité est publique.",
+    "activityMarkReady": "Marquer comme prête",
+    "activityMoveToDraft": "Remettre en brouillon"
   },
   "OrganizationPublicProfile": {
     "tabHome": "Accueil",
