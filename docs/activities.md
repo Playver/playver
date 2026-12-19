@@ -1,14 +1,18 @@
 # Activity management — ActiveCollab 213
 
-Organizers manage activities in the regular create/edit event form:
-activity type, competition level, format and structured location (Basic
-info), aggregate audience estimates (Audience), how people register — through
-Playver, an external link, or no registration (Registration) — and Private or
-Public (Publication). "Save as draft" stores a draft; the main button saves it
-as scheduled. New activities start **private**. The organizer's event page
-shows Public/Private, Draft and Registration badges with one-click Publish /
-Unpublish. Existing events stayed public. Published events keep their IDs and
-URLs.
+Organizers manage activities in the regular create/edit event form. The
+form opens with **Publication**: who can see it (Public or Private) and
+whether it's ready (Ready or Draft), with a one-line summary of what that
+combination means. New activities start **private** and **ready**. Below the
+basic info, **Activity details** (competition level, format, city / province /
+country) and **Audience** (aggregate estimates) are optional add-on sections,
+closed until the organizer adds them (like Categories and Agenda); removing
+one clears its values back to unknown. Registration — through Playver, an
+external link, or none — follows. The organizer's event page has two
+controls: Publish / Unpublish and Mark as ready / Move back to draft. The
+public event page shows an "About this activity" card with whichever details
+and audience estimates were filled in (unknown values are left out).
+Existing events stayed public. Published events keep their IDs and URLs.
 
 **Dates:** changing the start or end in the edit form reschedules the event:
 the new start must be in the future (when the start moves), cancelled events

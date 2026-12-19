@@ -12,6 +12,7 @@ import Footer from "@/components/layout/Footer";
 import LoggedInPageShell from "@/components/layout/LoggedInPageShell";
 import EventJoinButton from "@/components/events/EventJoinButton";
 import RegistrationNotice from "@/components/events/RegistrationNotice";
+import ActivityInfo from "@/components/events/ActivityInfo";
 import EventCoverImage from "@/components/events/EventCoverImage";
 import EventDetailsTabs from "@/components/events/EventDetailsTabs";
 import AdminDeleteEventButton from "@/components/events/AdminDeleteEventButton";
@@ -72,12 +73,13 @@ export default async function EventDetailsPage({
   searchParams: Promise<{ payment?: string; session_id?: string }>;
 }) {
   const requestHeaders = await headers();
-  const [{ eventId }, t, tShare, session, { payment, session_id: stripeSessionId }] = await Promise.all([
+  const [{ eventId }, t, tShare, session, { payment, session_id: stripeSessionId }, tActivity] = await Promise.all([
     params,
     getTranslations("EventDetails"),
     getTranslations("Share"),
     auth.api.getSession({ headers: requestHeaders }),
     searchParams,
+    getTranslations("CreateEvent"),
   ]);
   const isMobile = isMobileUserAgent(requestHeaders.get("user-agent") ?? "");
   const paymentSuccess = payment === "success";
@@ -507,6 +509,8 @@ export default async function EventDetailsPage({
               </div>
             )}
           </section>
+
+          <ActivityInfo profile={event.activityDetails} title={t("aboutActivity")} t={(k) => tActivity(k)} className="mt-6" />
 
           <EventDetailsTabs
             event={event}

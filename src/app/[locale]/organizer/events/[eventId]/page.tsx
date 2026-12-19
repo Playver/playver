@@ -63,6 +63,7 @@ export default async function OrganizerEventManagePage({
               visibility={activity.visibility}
               lifecycle={activity.lifecycle}
               registrationMethod={activity.registration.mode}
+              cancelled={event.status === "cancelled"}
             />
           )}
 

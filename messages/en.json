@@ -445,7 +445,8 @@
     "maxPlayersPerTeam": "Up to {max} players per team",
     "registerExternally": "Register on the organizer's site",
     "noOnlineRegistration": "No online registration for this activity.",
-    "registrationNotOpenYet": "Registration isn't open yet."
+    "registrationNotOpenYet": "Registration isn't open yet.",
+    "aboutActivity": "About this activity"
   },
   "EventCancelPostpone": {
     "buttonLabel": "Cancel event",
@@ -740,7 +741,7 @@
     "provinceLabel": "Province / state",
     "countryLabel": "Country",
     "sectionAudience": "Audience",
-    "audienceHint": "Optional estimates for the whole activity. Leave anything you don't know empty. Never enter names or personal information.",
+    "audienceHint": "Optional estimates for the whole activity, shown on the event page. Leave anything you don't know empty. Never enter names or personal information.",
     "unknownPlaceholder": "Unknown",
     "audienceParticipants": "Estimated participants",
     "audienceSpectators": "Estimated spectators",
@@ -777,14 +778,30 @@
     "visibility_private": "Private",
     "visibility_private_hint": "Only your organization sees it. Not listed or searchable on Playver.",
     "visibility_public": "Public",
-    "visibility_public_hint": "Listed and discoverable on Playver.",
+    "visibility_public_hint": "Listed on Playver. Anyone can find it.",
     "saveAsDraft": "Save as draft",
     "submitPublish": "Publish activity",
     "submitSchedule": "Save activity",
     "editError_cancelled": "This event is cancelled, so its dates can't be changed.",
     "editError_end_before_start": "The end must be after the start.",
     "editError_start_in_past": "The new start date must be in the future.",
-    "editError_registration_locked": "People have already registered through Playver, so registration can't be switched off Playver."
+    "editError_registration_locked": "People have already registered through Playver, so registration can't be switched off Playver.",
+    "visibilityQuestion": "Who can see this activity?",
+    "statusQuestion": "Is it ready?",
+    "status_scheduled": "Ready",
+    "status_scheduled_hint": "Details are confirmed. If it's public, people can find it and register.",
+    "status_draft": "Draft",
+    "status_draft_hint": "Still being prepared. Nobody can register yet.",
+    "publicationSummary_public_scheduled": "Public and ready: anyone can find this activity on Playver and register.",
+    "publicationSummary_public_draft": "Public draft: people can see this activity on Playver, but registration stays closed until you mark it ready.",
+    "publicationSummary_private_scheduled": "Private: only your organization can see this activity. Publish it whenever you want it listed on Playver.",
+    "publicationSummary_private_draft": "Private draft: only your organization can see this activity, and registration is closed.",
+    "sectionActivityDetails": "Activity details",
+    "sectionActivityDetailsHint": "Optional. Shown on the event page.",
+    "addActivityDetails": "Add activity details (level, format, city)",
+    "addAudience": "Add audience information",
+    "optionalRemove": "Remove",
+    "placeLabel": "Location"
   },
   "DashboardProfile": {
     "eyebrow": "Profile",
@@ -1581,7 +1598,13 @@
     "activityDraftHint": "It's a draft, so it doesn't accept sign-ups yet.",
     "activitySaving": "Saving…",
     "activityPublish": "Publish",
-    "activityUnpublish": "Unpublish (make private)"
+    "activityUnpublish": "Unpublish (make private)",
+    "activityVisibilityLabel": "Who can see it",
+    "activityStatusLabel": "Status",
+    "activityBadgeReady": "Ready",
+    "activityReadyHint": "Details are confirmed. Registration is open if the activity is public.",
+    "activityMarkReady": "Mark as ready",
+    "activityMoveToDraft": "Move back to draft"
   },
   "OrganizationPublicProfile": {
     "tabHome": "Home",

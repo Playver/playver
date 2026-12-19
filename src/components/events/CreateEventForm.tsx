@@ -16,8 +16,8 @@ import { useUploadThing } from "@/lib/uploadthing";
 import type { FormFieldType, EventItem, FormField, GalleryItem, AgendaItem, EventCategory, EventPricingTier, RecurrenceRule, UpdateEventError } from "@/app/actions/event";
 import type { ActivityProfile, ActivityRegistration } from "@/lib/activity";
 import {
-  ACTIVITY_TYPES, FORMATS, AudienceFields, RegistrationMethodPicker, VisibilityPicker,
-  draftToProfile, profileToDraft, type ProfileDraft, type RegistrationMethod,
+  ACTIVITY_TYPES, AudienceFields, ActivityDetailsFields, RegistrationMethodPicker, VisibilityPicker, StatusPicker,
+  hasAudience, hasDetails, clearAudience, clearDetails, draftToProfile, profileToDraft, type ProfileDraft, type RegistrationMethod,
 } from "@/components/events/ActivityFields";
 
 // Activity settings of an event being edited (getEventActivitySettings).
@@ -138,6 +138,17 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6 flex flex-col gap-5">
       <h2 className="text-sm font-bold text-zinc-500 uppercase tracking-wide">{title}</h2>
       {children}
+    </div>
+  );
+}
+
+function OptionalHeader({ hint, removeLabel, onRemove }: { hint?: string; removeLabel: string; onRemove: () => void }) {
+  return (
+    <div className="flex items-start justify-between gap-3 -mt-2">
+      <p className="text-xs text-zinc-400">{hint}</p>
+      <button type="button" onClick={onRemove} className="text-xs font-semibold text-zinc-400 hover:text-[#e21d12] shrink-0">
+        {removeLabel}
+      </button>
     </div>
   );
 }
@@ -635,7 +646,11 @@ export default function CreateEventForm({
   );
   const registrationLocked = Boolean(initialActivity?.hasRegistrations && initialActivity.registration.mode === "playver");
   const usesPlayver = registrationMethod === "playver";
-  const isDraft = initialActivity?.lifecycle === "draft" || (!isEditMode);
+  // Ready (scheduled) vs draft is its own choice, independent of visibility.
+  const [lifecycle, setLifecycle] = useState<"draft" | "scheduled">(initialActivity?.lifecycle ?? "scheduled");
+  // Optional add-on sections open themselves when they already hold values.
+  const [showDetails, setShowDetails] = useState(() => hasDetails(profileToDraft(initialActivity?.profile)));
+  const [showAudience, setShowAudience] = useState(() => hasAudience(profileToDraft(initialActivity?.profile)));
   const legacyEventType = eventType && !ACTIVITY_TYPES.some(a => a.value === eventType) ? eventType : null;
 
   // Pricing
@@ -813,7 +828,7 @@ export default function CreateEventForm({
     setPricingTiers(prev => prev.filter(tr => tr.id !== id));
   }
 
-  async function handleSubmit(e: React.FormEvent, lifecycle: "draft" | "scheduled" = "scheduled") {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (registrationMethod === "external" && !/^https?:\/\/\S+\.\S+/i.test(externalUrl.trim())) {
       setError(t("externalUrlRequired"));
@@ -975,6 +990,22 @@ export default function CreateEventForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
 
+      {/* Publication — who can see it and whether it's ready. Two separate
+          choices, both changeable later from the event's organizer page. */}
+      <Section title={t("sectionPublication")}>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold text-zinc-700">{t("visibilityQuestion")}</p>
+          <VisibilityPicker value={visibility} onChange={setVisibility} t={t} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold text-zinc-700">{t("statusQuestion")}</p>
+          <StatusPicker value={lifecycle} onChange={setLifecycle} t={t} />
+        </div>
+        <p className="text-sm text-zinc-600 bg-zinc-50 border border-zinc-200 rounded-lg px-4 py-3">
+          {t(`publicationSummary_${visibility}_${lifecycle}`)}
+        </p>
+      </Section>
+
       {/* Basic Info */}
       <Section title={t("sectionBasic")}>
         <Field label={t("titleLabel")} required>
@@ -995,25 +1026,6 @@ export default function CreateEventForm({
             </select>
           </Field>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label={t("competitionLevelLabel")}>
-            <input
-              type="text" value={profileDraft.competitionLevel}
-              onChange={e => setProfileDraft({ ...profileDraft, competitionLevel: e.target.value })}
-              placeholder={t("competitionLevelPlaceholder")} className={inputClass}
-            />
-          </Field>
-          <Field label={t("formatLabel")}>
-            <select
-              value={profileDraft.format}
-              onChange={e => setProfileDraft({ ...profileDraft, format: e.target.value })}
-              className={inputClass}
-            >
-              <option value="">{t("unknown")}</option>
-              {FORMATS.map(f => <option key={f} value={f}>{t(`format_${f.replace("-", "_")}`)}</option>)}
-            </select>
-          </Field>
-        </div>
         {sport === "Other" && (
           <Field label={t("customSportLabel")} required>
             <input
@@ -1025,17 +1037,6 @@ export default function CreateEventForm({
         <Field label={t("locationLabel")} required>
           <input type="text" value={location} onChange={e => setLocation(e.target.value)} placeholder={t("locationPlaceholder")} className={inputClass} />
         </Field>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Field label={t("cityLabel")}>
-            <input type="text" value={profileDraft.city} onChange={e => setProfileDraft({ ...profileDraft, city: e.target.value })} className={inputClass} />
-          </Field>
-          <Field label={t("provinceLabel")}>
-            <input type="text" value={profileDraft.province} onChange={e => setProfileDraft({ ...profileDraft, province: e.target.value })} className={inputClass} />
-          </Field>
-          <Field label={t("countryLabel")}>
-            <input type="text" value={profileDraft.country} onChange={e => setProfileDraft({ ...profileDraft, country: e.target.value })} className={inputClass} />
-          </Field>
-        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label={t("startDateLabel")} required>
             <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass} />
@@ -1059,10 +1060,36 @@ export default function CreateEventForm({
         </div>
       </Section>
 
-      {/* Audience — aggregate estimates only, all optional (unknown stays unknown) */}
-      <Section title={t("sectionAudience")}>
-        <AudienceFields draft={profileDraft} onChange={setProfileDraft} inputClass={inputClass} t={t} />
-      </Section>
+      {/* Optional activity details and audience — closed until added, like
+          Categories and Agenda. Removing clears the values back to unknown. */}
+      {showDetails ? (
+        <Section title={t("sectionActivityDetails")}>
+          <OptionalHeader hint={t("sectionActivityDetailsHint")} removeLabel={t("optionalRemove")} onRemove={() => { setProfileDraft(clearDetails(profileDraft)); setShowDetails(false); }} />
+          <ActivityDetailsFields draft={profileDraft} onChange={setProfileDraft} inputClass={inputClass} t={t} />
+        </Section>
+      ) : (
+        <button type="button" onClick={() => setShowDetails(true)} className="flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-zinc-200 hover:border-[#e21d12] hover:text-[#e21d12] text-zinc-400 text-sm font-semibold transition-colors">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          {t("addActivityDetails")}
+        </button>
+      )}
+
+      {/* Audience — aggregate estimates only (unknown stays unknown) */}
+      {showAudience ? (
+        <Section title={t("sectionAudience")}>
+          <OptionalHeader removeLabel={t("optionalRemove")} onRemove={() => { setProfileDraft(clearAudience(profileDraft)); setShowAudience(false); }} />
+          <AudienceFields draft={profileDraft} onChange={setProfileDraft} inputClass={inputClass} t={t} />
+        </Section>
+      ) : (
+        <button type="button" onClick={() => setShowAudience(true)} className="flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-zinc-200 hover:border-[#e21d12] hover:text-[#e21d12] text-zinc-400 text-sm font-semibold transition-colors">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          {t("addAudience")}
+        </button>
+      )}
 
       {/* Cover Image */}
       <Section title={t("sectionMedia")}>
@@ -1471,11 +1498,6 @@ export default function CreateEventForm({
         </Field>
       </Section>
 
-      {/* Publication */}
-      <Section title={t("sectionPublication")}>
-        <VisibilityPicker value={visibility} onChange={setVisibility} t={t} />
-      </Section>
-
       {/* Upload status */}
       {(uploadingCover || uploadingGallery) && (
         <p className="text-sm text-zinc-500 font-medium text-center">
@@ -1493,21 +1515,16 @@ export default function CreateEventForm({
           {t("cancel")}
         </button>
         <button
-          type="button" disabled={busy}
-          onClick={e => handleSubmit(e, "draft")}
-          className="px-5 py-3 text-sm font-semibold text-zinc-700 border border-zinc-200 rounded-lg hover:bg-zinc-50 disabled:opacity-60 transition-colors"
-        >
-          {t("saveAsDraft")}
-        </button>
-        <button
           type="submit" disabled={busy}
           className="flex-1 py-3 text-sm font-semibold text-white rounded-lg bg-[#e21d12] hover:bg-[#d41810] disabled:opacity-60 transition-colors shadow-sm"
         >
           {busy
             ? (isEditMode ? t("saving") : t("creating"))
-            : isDraft
-              ? (visibility === "public" ? t("submitPublish") : t("submitSchedule"))
-              : t("saveChanges")
+            : isEditMode
+              ? t("saveChanges")
+              : lifecycle === "draft"
+                ? t("saveAsDraft")
+                : visibility === "public" ? t("submitPublish") : t("submitSchedule")
           }
         </button>
       </div>

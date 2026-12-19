@@ -1,11 +1,12 @@
 "use client";
 // Organizer-console status card for one activity: visibility, draft state
 // and registration method at a glance, plus one-click Publish / Unpublish
-// (ActiveCollab 213). Publishing never touches registrations or payments.
+// (ActiveCollab 213), plus Mark as ready / Move back to draft. Neither
+// touches existing registrations or payments.
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { setEventVisibility } from "@/app/actions/event";
+import { setEventLifecycle, setEventVisibility } from "@/app/actions/event";
 
 export function ActivityBadges({
   visibility,
@@ -43,46 +44,83 @@ export default function EventPublishToggle({
   visibility,
   lifecycle,
   registrationMethod,
+  cancelled = false,
 }: {
   eventId: string;
   visibility: "public" | "private";
   lifecycle: "draft" | "scheduled";
   registrationMethod: "none" | "external" | "playver";
+  cancelled?: boolean;
 }) {
   const t = useTranslations("Organizer");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const next = visibility === "public" ? "private" : "public";
+  const nextVisibility = visibility === "public" ? "private" : "public";
+  const nextLifecycle = lifecycle === "draft" ? "scheduled" : "draft";
 
-  function toggle() {
+  function run(action: () => Promise<{ error?: string }>) {
     setError("");
     startTransition(async () => {
-      const result = await setEventVisibility(eventId, next);
+      const result = await action();
       if (result.error) setError(result.error);
       else router.refresh();
     });
   }
 
+  const primary = "bg-[#e21d12] text-white hover:bg-[#d41810]";
+  const secondary = "border border-zinc-200 text-zinc-700 hover:bg-zinc-50";
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <ActivityBadges visibility={visibility} lifecycle={lifecycle} registrationMethod={registrationMethod} />
-      <p className="text-xs text-zinc-500">
-        {visibility === "public" ? t("activityPublicHint") : t("activityPrivateHint")}
-        {lifecycle === "draft" && ` ${t("activityDraftHint")}`}
-      </p>
-      <button
-        type="button"
-        onClick={toggle}
-        disabled={isPending}
-        className={`block w-full rounded-lg px-4 py-3 text-center text-sm font-semibold transition-colors disabled:opacity-60 ${
-          next === "public"
-            ? "bg-[#e21d12] text-white hover:bg-[#d41810]"
-            : "border border-zinc-200 text-zinc-700 hover:bg-zinc-50"
-        }`}
-      >
-        {isPending ? t("activitySaving") : next === "public" ? t("activityPublish") : t("activityUnpublish")}
-      </button>
+
+      {/* Who can see it */}
+      <div className="flex flex-col gap-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-zinc-400">{t("activityVisibilityLabel")}</p>
+        <p className="text-sm text-zinc-600">
+          <span className="font-semibold text-zinc-800">
+            {visibility === "public" ? t("activityBadgePublic") : t("activityBadgePrivate")}
+          </span>
+          {" · "}
+          {visibility === "public" ? t("activityPublicHint") : t("activityPrivateHint")}
+        </p>
+        <button
+          type="button"
+          onClick={() => run(() => setEventVisibility(eventId, nextVisibility))}
+          disabled={isPending}
+          className={`block w-full rounded-lg px-4 py-2.5 text-center text-sm font-semibold transition-colors disabled:opacity-60 ${
+            nextVisibility === "public" ? primary : secondary
+          }`}
+        >
+          {isPending ? t("activitySaving") : nextVisibility === "public" ? t("activityPublish") : t("activityUnpublish")}
+        </button>
+      </div>
+
+      {/* Draft or ready */}
+      {!cancelled && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs font-bold uppercase tracking-wide text-zinc-400">{t("activityStatusLabel")}</p>
+          <p className="text-sm text-zinc-600">
+            <span className="font-semibold text-zinc-800">
+              {lifecycle === "draft" ? t("activityBadgeDraft") : t("activityBadgeReady")}
+            </span>
+            {" · "}
+            {lifecycle === "draft" ? t("activityDraftHint") : t("activityReadyHint")}
+          </p>
+          <button
+            type="button"
+            onClick={() => run(() => setEventLifecycle(eventId, nextLifecycle))}
+            disabled={isPending}
+            className={`block w-full rounded-lg px-4 py-2.5 text-center text-sm font-semibold transition-colors disabled:opacity-60 ${
+              nextLifecycle === "scheduled" ? primary : secondary
+            }`}
+          >
+            {isPending ? t("activitySaving") : nextLifecycle === "scheduled" ? t("activityMarkReady") : t("activityMoveToDraft")}
+          </button>
+        </div>
+      )}
+
       {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
   );

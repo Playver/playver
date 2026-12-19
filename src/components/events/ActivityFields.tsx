@@ -82,6 +82,32 @@ export function draftToProfile(d: ProfileDraft, venue: string): ActivityProfile 
   };
 }
 
+// Optional add-on groups: "details" (level, format, city/province/country)
+// and "audience" (estimates and travel). Each opens with an "Add" button like
+// Categories and Agenda, and removing it clears its values back to unknown.
+const DETAIL_KEYS = ["competitionLevel", "format", "city", "province", "country"] as const;
+const AUDIENCE_KEYS = ["participants", "spectators", "audienceTypes", "ageGroups", "origins", "travelRequired", "overnightStays"] as const;
+
+function filled(v: string | string[]) {
+  return Array.isArray(v) ? v.length > 0 : v.trim() !== "";
+}
+
+export function hasDetails(d: ProfileDraft) {
+  return DETAIL_KEYS.some((k) => filled(d[k]));
+}
+
+export function hasAudience(d: ProfileDraft) {
+  return AUDIENCE_KEYS.some((k) => filled(d[k]));
+}
+
+export function clearDetails(d: ProfileDraft): ProfileDraft {
+  return { ...d, competitionLevel: "", format: "", city: "", province: "", country: "" };
+}
+
+export function clearAudience(d: ProfileDraft): ProfileDraft {
+  return { ...d, participants: "", spectators: "", audienceTypes: [], ageGroups: [], origins: [], travelRequired: "", overnightStays: "" };
+}
+
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
@@ -248,7 +274,7 @@ export function VisibilityPicker({
 }) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-      {(["private", "public"] as const).map((v) => (
+      {(["public", "private"] as const).map((v) => (
         <button
           key={v}
           type="button"
@@ -260,6 +286,81 @@ export function VisibilityPicker({
         >
           <p className={`text-sm font-semibold ${value === v ? "text-[#e21d12]" : "text-zinc-700"}`}>{t(`visibility_${v}`)}</p>
           <p className="text-xs text-zinc-400 mt-0.5">{t(`visibility_${v}_hint`)}</p>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function ActivityDetailsFields({
+  draft,
+  onChange,
+  inputClass,
+  t,
+}: {
+  draft: ProfileDraft;
+  onChange: (next: ProfileDraft) => void;
+  inputClass: string;
+  t: T;
+}) {
+  const set = <K extends keyof ProfileDraft>(key: K, value: ProfileDraft[K]) => onChange({ ...draft, [key]: value });
+  return (
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label className="flex flex-col gap-1.5">
+          <Label>{t("competitionLevelLabel")}</Label>
+          <input type="text" value={draft.competitionLevel} onChange={(e) => set("competitionLevel", e.target.value)} placeholder={t("competitionLevelPlaceholder")} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <Label>{t("formatLabel")}</Label>
+          <select value={draft.format} onChange={(e) => set("format", e.target.value)} className={inputClass}>
+            <option value="">{t("unknown")}</option>
+            {FORMATS.map((f) => <option key={f} value={f}>{t(`format_${f.replace("-", "_")}`)}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <label className="flex flex-col gap-1.5">
+          <Label>{t("cityLabel")}</Label>
+          <input type="text" value={draft.city} onChange={(e) => set("city", e.target.value)} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <Label>{t("provinceLabel")}</Label>
+          <input type="text" value={draft.province} onChange={(e) => set("province", e.target.value)} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <Label>{t("countryLabel")}</Label>
+          <input type="text" value={draft.country} onChange={(e) => set("country", e.target.value)} className={inputClass} />
+        </label>
+      </div>
+    </>
+  );
+}
+
+// Draft vs ready, independent of who can see the activity.
+export function StatusPicker({
+  value,
+  onChange,
+  t,
+}: {
+  value: "draft" | "scheduled";
+  onChange: (v: "draft" | "scheduled") => void;
+  t: T;
+}) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      {(["scheduled", "draft"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onChange(v)}
+          aria-pressed={value === v}
+          className={`text-left p-3 rounded-lg border transition-colors ${
+            value === v ? "border-[#e21d12] bg-red-50" : "border-zinc-200 bg-white hover:border-zinc-400"
+          }`}
+        >
+          <p className={`text-sm font-semibold ${value === v ? "text-[#e21d12]" : "text-zinc-700"}`}>{t(`status_${v}`)}</p>
+          <p className="text-xs text-zinc-400 mt-0.5">{t(`status_${v}_hint`)}</p>
         </button>
       ))}
     </div>
